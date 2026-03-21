@@ -8,9 +8,12 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GameState, Vec2, Weapon } from '../../types/game';
-import { initGame, tickGame, spawnEnemies, applyUpgrade, WORLD_W, WORLD_H } from '../../engine/gameLogic';
+import {
+  initGame, tickGame, spawnEnemies, applyUpgrade,
+} from '../../engine/gameLogic';
 import GameCanvas from '../../components/GameCanvas';
 import HUD from '../../components/HUD';
 import Joystick from '../../components/Joystick';
@@ -18,25 +21,18 @@ import UpgradeScreen from '../../components/UpgradeScreen';
 import TitleScreen from '../../components/TitleScreen';
 import GameOverScreen from '../../components/GameOverScreen';
 
-const TARGET_FPS = 60;
-const FRAME_TIME = 1000 / TARGET_FPS;
-
-const SPAWN_SCHEDULE: Array<{ wave: number; count: number; interval: number }> = [
-  { wave: 1, count: 3, interval: 3000 },
-  { wave: 2, count: 4, interval: 2500 },
-  { wave: 3, count: 5, interval: 2200 },
-  { wave: 4, count: 6, interval: 2000 },
-  { wave: 5, count: 7, interval: 1800 },
-];
-
 function getSpawnConfig(wave: number) {
-  const cfg = SPAWN_SCHEDULE.find(s => s.wave === wave) || SPAWN_SCHEDULE[SPAWN_SCHEDULE.length - 1];
-  return { count: Math.min(cfg.count + Math.max(0, wave - 5), 12), interval: Math.max(cfg.interval - (wave - 5) * 100, 1200) };
+  const count = Math.min(3 + wave, 14);
+  const interval = Math.max(2800 - wave * 200, 1100);
+  return { count, interval };
 }
 
 export default function GameScreen() {
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const [gameState, setGameState] = useState<GameState>(() => ({ ...initGame(), phase: 'title' }));
+  const insets = useSafeAreaInsets();
+  const [gameState, setGameState] = useState<GameState>(() => ({
+    ...initGame(), phase: 'title',
+  }));
   const [bestScore, setBestScore] = useState(0);
 
   const gameStateRef = useRef<GameState>(gameState);
@@ -44,39 +40,35 @@ export default function GameScreen() {
   const weaponCooldownsRef = useRef<Record<string, number>>({});
   const lastTickRef = useRef<number>(0);
   const rafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
-  const spawnTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spawnIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isRunningRef = useRef(false);
 
-  // Keep ref in sync
   useEffect(() => {
     gameStateRef.current = gameState;
   }, [gameState]);
 
-  // Load best score
   useEffect(() => {
     AsyncStorage.getItem('ks_best_score').then(val => {
       if (val) setBestScore(parseInt(val, 10));
     });
   }, []);
 
-  // App state handling
   useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
-        setGameState(prev => ({ ...prev, paused: prev.phase === 'playing' ? true : prev.paused }));
+    const sub = AppState.addEventListener('change', nextState => {
+      if (nextState !== 'active') {
+        setGameState(prev =>
+          prev.phase === 'playing' ? { ...prev, paused: true } : prev
+        );
       }
     });
     return () => sub.remove();
   }, []);
 
-  const stopGame = useCallback(() => {
+  const stopAll = useCallback(() => {
     isRunningRef.current = false;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (spawnTimerRef.current) clearTimeout(spawnTimerRef.current);
     if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
     rafRef.current = null;
-    spawnTimerRef.current = null;
     spawnIntervalRef.current = null;
   }, []);
 
@@ -88,26 +80,31 @@ export default function GameScreen() {
     setGameState(prev => spawnEnemies(prev, cfg.count + 2));
 
     spawnIntervalRef.current = setInterval(() => {
-      const current = gameStateRef.current;
-      if (current.phase !== 'playing' || current.paused) return;
-      if (current.enemies.length < 80) {
-        setGameState(prev => spawnEnemies(prev, getSpawnConfig(prev.wave).count));
+      const cur = gameStateRef.current;
+      if (cur.phase !== 'playing' || cur.paused) return;
+      if (cur.enemies.length < 80) {
+        setGameState(prev => {
+          if (prev.phase !== 'playing') return prev;
+          return spawnEnemies(prev, getSpawnConfig(prev.wave).count);
+        });
       }
     }, cfg.interval);
   }, []);
 
+  // Game loop — uses ref for state to avoid stale closures
   const gameLoop = useCallback(() => {
     if (!isRunningRef.current) return;
 
-    const now = performance.now ? performance.now() : Date.now();
-    const dt = Math.min(now - lastTickRef.current, 100); // cap at 100ms
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (lastTickRef.current === 0) lastTickRef.current = now;
+    const dt = Math.min(now - lastTickRef.current, 80);
     lastTickRef.current = now;
 
     setGameState(prev => {
       if (prev.phase !== 'playing' || prev.paused) return prev;
+
       const next = tickGame(prev, dt, joystickRef.current, weaponCooldownsRef);
 
-      // Handle phase changes
       if (next.phase === 'gameover' && prev.phase !== 'gameover') {
         isRunningRef.current = false;
         if (next.score > bestScore) {
@@ -134,32 +131,32 @@ export default function GameScreen() {
   }, [bestScore]);
 
   const startGame = useCallback(() => {
-    stopGame();
+    stopAll();
     weaponCooldownsRef.current = {};
     joystickRef.current = { x: 0, y: 0 };
+    lastTickRef.current = 0;
+
     const fresh = initGame();
     gameStateRef.current = fresh;
     setGameState(fresh);
-    lastTickRef.current = performance.now ? performance.now() : Date.now();
+
     isRunningRef.current = true;
     rafRef.current = requestAnimationFrame(gameLoop);
     startSpawning(1);
-  }, [stopGame, gameLoop, startSpawning]);
+  }, [stopAll, gameLoop, startSpawning]);
 
   const handleUpgradeSelect = useCallback((weapon: Weapon) => {
     setGameState(prev => {
       const next = applyUpgrade(prev, weapon);
-      // If wave changed, restart spawning
       if (next.wave !== prev.wave) {
         setTimeout(() => startSpawning(next.wave), 100);
       }
       return next;
     });
 
-    // Resume game loop if not running
     if (!isRunningRef.current) {
       isRunningRef.current = true;
-      lastTickRef.current = performance.now ? performance.now() : Date.now();
+      lastTickRef.current = 0;
       rafRef.current = requestAnimationFrame(gameLoop);
     }
   }, [gameLoop, startSpawning]);
@@ -168,27 +165,21 @@ export default function GameScreen() {
     joystickRef.current = dir;
   }, []);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => stopGame();
-  }, [stopGame]);
+  useEffect(() => () => stopAll(), [stopAll]);
 
-  // Track wave changes to restart spawning
   const prevWaveRef = useRef(1);
   useEffect(() => {
     if (gameState.wave !== prevWaveRef.current && gameState.phase === 'playing') {
       prevWaveRef.current = gameState.wave;
       startSpawning(gameState.wave);
     }
-  }, [gameState.wave, gameState.phase]);
+  }, [gameState.wave, gameState.phase, startSpawning]);
+
+  // Bottom inset for joystick
+  const bottomInset = Platform.OS === 'web' ? 44 : (insets.bottom || 0) + 16;
 
   if (gameState.phase === 'title') {
-    return (
-      <TitleScreen
-        bestScore={bestScore}
-        onStart={startGame}
-      />
-    );
+    return <TitleScreen bestScore={bestScore} onStart={startGame} />;
   }
 
   if (gameState.phase === 'gameover') {
@@ -203,44 +194,47 @@ export default function GameScreen() {
   }
 
   return (
-    <View style={[styles.game, { width: screenW, height: screenH }]}>
-      {/* Game canvas */}
-      <GameCanvas
-        state={gameState}
-        screenW={screenW}
-        screenH={screenH}
-      />
+    <View style={[styles.root, { width: screenW, height: screenH }]}>
+      {/* Game canvas — non-interactive layer */}
+      <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
+        <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
+      </View>
 
-      {/* HUD */}
-      <HUD state={gameState} />
+      {/* HUD — non-interactive */}
+      <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
+        <HUD state={gameState} />
+      </View>
 
-      {/* Joystick */}
+      {/* Interactive layer: joystick */}
       {gameState.phase === 'playing' && (
-        <View style={[styles.joystickContainer, { bottom: Platform.OS === 'web' ? 54 : 40 }]}>
+        <View
+          style={[styles.joystickContainer, { bottom: bottomInset, left: 24, pointerEvents: 'box-none' }]}
+        >
           <Joystick onMove={handleJoystick} size={130} />
         </View>
       )}
 
-      {/* Upgrade screen overlay */}
+      {/* Upgrade overlay */}
       {gameState.phase === 'upgrade' && (
-        <UpgradeScreen
-          choices={gameState.upgradeChoices}
-          currentWeapons={gameState.weapons}
-          wave={gameState.wave}
-          onSelect={handleUpgradeSelect}
-        />
+        <View style={StyleSheet.absoluteFill}>
+          <UpgradeScreen
+            choices={gameState.upgradeChoices}
+            currentWeapons={gameState.weapons}
+            wave={gameState.wave}
+            onSelect={handleUpgradeSelect}
+          />
+        </View>
       )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  game: {
-    backgroundColor: '#c8a464',
+  root: {
+    backgroundColor: '#b89a50',
     overflow: 'hidden',
   },
   joystickContainer: {
     position: 'absolute',
-    left: 30,
   },
 });

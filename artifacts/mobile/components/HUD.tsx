@@ -49,7 +49,7 @@ export default function HUD({ state }: Props) {
   const wavePct = 1 - state.waveTimer / state.waveDuration;
 
   return (
-    <View style={[styles.hud, { paddingTop: topInset + 4 }]} pointerEvents="none">
+    <View style={[styles.hud, { paddingTop: topInset + 4, pointerEvents: 'none' }]}>
       {/* Top bar */}
       <View style={styles.topRow}>
         {/* HP */}

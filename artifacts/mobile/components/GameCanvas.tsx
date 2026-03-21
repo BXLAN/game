@@ -1,9 +1,11 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
-import Svg, { Circle, Rect, Polygon, Line, Ellipse, G } from 'react-native-svg';
+import { View, StyleSheet, PixelRatio } from 'react-native';
+import Svg, {
+  Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
+  LinearGradient, Text as SvgText, Path,
+} from 'react-native-svg';
 import { GameState, Vec2 } from '../types/game';
 import { WORLD_W, WORLD_H } from '../engine/gameLogic';
-import colors from '../constants/colors';
 
 interface Props {
   state: GameState;
@@ -11,12 +13,10 @@ interface Props {
   screenH: number;
 }
 
-const TILE_SIZE = 64;
-const VISIBLE_RADIUS = 300;
+const TILE_SIZE = 80;
 
-// Deterministic pseudo-random based on seed
 function seededRand(seed: number) {
-  const x = Math.sin(seed + 1) * 10000;
+  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
   return x - Math.floor(x);
 }
 
@@ -27,282 +27,336 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
-const ENEMY_COLORS = ['#9b5a3a', '#7a3f2a', '#c47a50', '#6a3020'];
-const ENEMY_ACCENT = ['#cc7755', '#aa5540', '#ddaa80', '#883322'];
+// --- Sprites ---
 
-function EnemySprite({ x, y, hp, maxHp, variant, flash, radius }: {
-  x: number; y: number; hp: number; maxHp: number; variant: number; flash: boolean; radius: number;
+function PlayerSprite({ x, y, invincible }: { x: number; y: number; invincible: boolean }) {
+  const op = invincible ? 0.45 : 1;
+  return (
+    <G x={x} y={y} opacity={op}>
+      {/* Shadow */}
+      <Ellipse cx={0} cy={20} rx={14} ry={5} fill="rgba(0,0,0,0.4)" />
+      {/* Cloak */}
+      <Rect x={-13} y={0} width={26} height={24} fill="#1a3566" rx={3} />
+      {/* Armor body */}
+      <Rect x={-10} y={-6} width={20} height={18} fill="#2255aa" rx={2} />
+      {/* Shoulder pads */}
+      <Rect x={-14} y={-4} width={7} height={7} fill="#3370cc" rx={2} />
+      <Rect x={7} y={-4} width={7} height={7} fill="#3370cc" rx={2} />
+      {/* Head */}
+      <Rect x={-9} y={-22} width={18} height={16} fill="#d4aa70" rx={3} />
+      {/* Helmet */}
+      <Rect x={-10} y={-28} width={20} height={9} fill="#2255aa" rx={3} />
+      <Rect x={-6} y={-30} width={12} height={5} fill="#4488dd" rx={2} />
+      {/* Visor glow */}
+      <Rect x={-7} y={-20} width={14} height={5} fill="#66ccff" rx={1} />
+      <Rect x={-5} y={-19} width={10} height={3} fill="#aaeeff" rx={1} opacity={0.7} />
+      {/* Belt */}
+      <Rect x={-10} y={10} width={20} height={3} fill="#334466" />
+      {/* Sword */}
+      <Rect x={12} y={-24} width={5} height={30} fill="#cccccc" rx={1} />
+      <Rect x={7} y={-12} width={15} height={4} fill="#aaaaaa" rx={1} />
+      <Rect x={13} y={-28} width={4} height={7} fill="#ddaa33" rx={1} />
+      {/* Sword glow */}
+      <Rect x={12} y={-24} width={5} height={30} fill="#aaddff" rx={1} opacity={0.3} />
+    </G>
+  );
+}
+
+const ENEMY_BODY = ['#8B4513', '#6B3410', '#9B5523', '#7A3D18'];
+const ENEMY_LIGHT = ['#BC6D40', '#9B5230', '#CC8055', '#AA5C30'];
+const ENEMY_ROBE = ['#5A1A1A', '#3A0A0A', '#6A2020', '#4A1010'];
+
+function EnemySprite({
+  x, y, hp, maxHp, variant, flash, radius,
+}: {
+  x: number; y: number; hp: number; maxHp: number;
+  variant: number; flash: boolean; radius: number;
 }) {
-  const s = radius * 1.1;
-  const bodyColor = flash ? '#ffffff' : ENEMY_COLORS[variant % 4];
-  const accentColor = flash ? '#ffaaaa' : ENEMY_ACCENT[variant % 4];
-  const hpRatio = hp / maxHp;
+  const s = radius;
+  const bodyCol = flash ? '#ffffff' : ENEMY_BODY[variant % 4];
+  const lightCol = flash ? '#ffdddd' : ENEMY_LIGHT[variant % 4];
+  const robeCol = flash ? '#ffaaaa' : ENEMY_ROBE[variant % 4];
+  const hpR = hp / maxHp;
 
   return (
     <G x={x} y={y}>
       {/* Shadow */}
-      <Ellipse cx={0} cy={s * 0.7} rx={s * 0.6} ry={s * 0.2} fill="rgba(0,0,0,0.3)" />
+      <Ellipse cx={0} cy={s * 0.75} rx={s * 0.65} ry={s * 0.22} fill="rgba(0,0,0,0.35)" />
+      {/* Robe / cloak */}
+      <Rect x={-s * 0.6} y={-s * 0.2} width={s * 1.2} height={s * 0.95} fill={robeCol} rx={3} />
       {/* Body */}
-      <Rect x={-s * 0.55} y={-s * 0.4} width={s * 1.1} height={s * 1.0}
-        fill={bodyColor} rx={2} />
+      <Rect x={-s * 0.5} y={-s * 0.45} width={s} height={s * 0.85} fill={bodyCol} rx={2} />
       {/* Head */}
-      <Rect x={-s * 0.45} y={-s * 0.9} width={s * 0.9} height={s * 0.6}
-        fill={bodyColor} rx={2} />
+      <Rect x={-s * 0.45} y={-s * 0.95} width={s * 0.9} height={s * 0.58} fill={bodyCol} rx={3} />
+      {/* Hat */}
+      <Rect x={-s * 0.4} y={-s * 1.05} width={s * 0.8} height={s * 0.18} fill={robeCol} rx={1} />
+      <Rect x={-s * 0.22} y={-s * 1.35} width={s * 0.44} height={s * 0.34} fill={robeCol} rx={2} />
       {/* Eyes */}
-      <Rect x={-s * 0.3} y={-s * 0.75} width={s * 0.18} height={s * 0.18} fill="#fff" />
-      <Rect x={s * 0.1} y={-s * 0.75} width={s * 0.18} height={s * 0.18} fill="#fff" />
-      <Rect x={-s * 0.25} y={-s * 0.7} width={s * 0.1} height={s * 0.1} fill="#222" />
-      <Rect x={s * 0.14} y={-s * 0.7} width={s * 0.1} height={s * 0.1} fill="#222" />
-      {/* Weapon / pitchfork */}
-      <Rect x={s * 0.55} y={-s * 0.5} width={s * 0.12} height={s * 1.0} fill={accentColor} />
-      <Rect x={s * 0.45} y={-s * 0.55} width={s * 0.1} height={s * 0.3} fill={accentColor} />
-      <Rect x={s * 0.67} y={-s * 0.55} width={s * 0.1} height={s * 0.3} fill={accentColor} />
+      <Rect x={-s * 0.32} y={-s * 0.82} width={s * 0.2} height={s * 0.2} fill="#ff2222" rx={1} />
+      <Rect x={s * 0.12} y={-s * 0.82} width={s * 0.2} height={s * 0.2} fill="#ff2222" rx={1} />
+      {/* Eye glow */}
+      <Rect x={-s * 0.28} y={-s * 0.79} width={s * 0.12} height={s * 0.12} fill="#ff8888" rx={1} />
+      <Rect x={s * 0.16} y={-s * 0.79} width={s * 0.12} height={s * 0.12} fill="#ff8888" rx={1} />
+      {/* Staff */}
+      <Rect x={s * 0.55} y={-s * 0.6} width={s * 0.12} height={s * 1.1} fill={lightCol} rx={1} />
+      <Circle cx={s * 0.61} cy={-s * 0.7} r={s * 0.16} fill="#dd3333" />
+      <Circle cx={s * 0.61} cy={-s * 0.7} r={s * 0.1} fill="#ff8888" />
       {/* HP bar */}
-      {hpRatio < 1 && (
-        <G y={-s * 1.05}>
-          <Rect x={-s * 0.55} y={0} width={s * 1.1} height={4} fill="#333" rx={1} />
-          <Rect x={-s * 0.55} y={0} width={s * 1.1 * hpRatio} height={4}
-            fill={hpRatio > 0.5 ? '#4caf50' : hpRatio > 0.25 ? '#ff9800' : '#e63946'} rx={1} />
+      {hpR < 0.99 && (
+        <G y={-s * 1.12}>
+          <Rect x={-s * 0.55} y={0} width={s * 1.1} height={5} fill="#1a0a0a" rx={2} />
+          <Rect x={-s * 0.55} y={0} width={s * 1.1 * hpR} height={5}
+            fill={hpR > 0.5 ? '#44cc44' : hpR > 0.25 ? '#ffaa00' : '#ee2222'} rx={2} />
         </G>
       )}
     </G>
   );
 }
 
-function PlayerSprite({ x, y, invincible }: { x: number; y: number; invincible: boolean }) {
-  const alpha = invincible ? 0.5 : 1;
+function ChakramSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const rot = (age * 0.008) % (Math.PI * 2);
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
   return (
-    <G x={x} y={y} opacity={alpha}>
-      {/* Shadow */}
-      <Ellipse cx={0} cy={18} rx={13} ry={5} fill="rgba(0,0,0,0.35)" />
-      {/* Cape / cloak */}
-      <Rect x={-12} y={-2} width={24} height={22} fill="#1a3a6a" rx={2} />
-      {/* Body armor */}
-      <Rect x={-9} y={-8} width={18} height={20} fill="#2a5a9a" rx={2} />
-      {/* Head */}
-      <Rect x={-8} y={-22} width={16} height={14} fill="#c8a464" rx={2} />
-      {/* Helmet */}
-      <Rect x={-9} y={-26} width={18} height={8} fill="#3a70ba" rx={2} />
-      <Rect x={-7} y={-26} width={14} height={4} fill="#5a90da" rx={1} />
-      {/* Face visor */}
-      <Rect x={-6} y={-20} width={12} height={4} fill="#4db8ff" rx={1} />
-      {/* Sword */}
-      <Rect x={11} y={-18} width={4} height={24} fill="#aaa" rx={1} />
-      <Rect x={7} y={-8} width={12} height={4} fill="#888" rx={1} />
-      <Rect x={11} y={-22} width={4} height={6} fill="#ffd700" rx={1} />
+    <G x={x} y={y}>
+      <Circle cx={0} cy={0} r={16} fill="none" stroke="#00d4ff" strokeWidth={3} />
+      <Circle cx={0} cy={0} r={10} fill="none" stroke="#66eeff" strokeWidth={1.5} opacity={0.6} />
+      <Circle cx={0} cy={0} r={4} fill="#aaeeff" />
+      <Line x1={cos * -14} y1={sin * -14} x2={cos * 14} y2={sin * 14} stroke="#00d4ff" strokeWidth={2} />
+      <Line x1={sin * -14} y1={cos * -14} x2={sin * 14} y2={cos * 14} stroke="#00d4ff" strokeWidth={2} />
     </G>
   );
 }
 
-function ProjectileSprite({ x, y, color, size, weaponType, age }: {
-  x: number; y: number; color: string; size: number; weaponType: string; age: number;
-}) {
-  const spin = (age * 0.006) % (Math.PI * 2);
-
-  if (weaponType === 'chakram') {
-    return (
-      <G x={x} y={y}>
-        <Circle cx={0} cy={0} r={size} fill="none" stroke={color} strokeWidth={3} />
-        <Circle cx={0} cy={0} r={size * 0.4} fill={color} opacity={0.6} />
-        <Line x1={-size} y1={0} x2={size} y2={0} stroke={color} strokeWidth={2} />
-        <Line x1={0} y1={-size} x2={0} y2={size} stroke={color} strokeWidth={2} />
-        <Circle cx={0} cy={0} r={2} fill="#fff" />
-      </G>
-    );
-  }
-
-  if (weaponType === 'boomerang') {
-    return (
-      <G x={x} y={y}>
-        <Circle cx={-size * 0.3} cy={0} r={size * 0.8} fill="none" stroke={color} strokeWidth={4} />
-        <Circle cx={size * 0.3} cy={0} r={size * 0.8} fill="none" stroke={color} strokeWidth={4} />
-        <Circle cx={0} cy={0} r={size * 0.35} fill={color} />
-      </G>
-    );
-  }
-
-  if (weaponType === 'withdraw') {
-    return (
-      <G x={x} y={y}>
-        <Circle cx={0} cy={0} r={size * 1.2} fill={color} opacity={0.25} />
-        <Circle cx={0} cy={0} r={size * 0.7} fill={color} opacity={0.6} />
-        <Circle cx={0} cy={0} r={size * 0.3} fill="#fff" opacity={0.8} />
-      </G>
-    );
-  }
-
-  if (weaponType === 'fireball') {
-    return (
-      <G x={x} y={y}>
-        <Circle cx={0} cy={0} r={size * 1.4} fill="#ff3300" opacity={0.2} />
-        <Circle cx={0} cy={0} r={size} fill={color} />
-        <Circle cx={-size * 0.3} cy={-size * 0.3} r={size * 0.4} fill="#ffee00" opacity={0.8} />
-      </G>
-    );
-  }
-
-  // Lightning / default
+function BoomerangSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const rot = (age * 0.005) % (Math.PI * 2);
   return (
     <G x={x} y={y}>
-      <Circle cx={0} cy={0} r={size * 1.5} fill={color} opacity={0.15} />
-      <Circle cx={0} cy={0} r={size} fill={color} />
-      <Circle cx={0} cy={0} r={size * 0.4} fill="#fff" />
+      <Path
+        d={`M -16 0 Q 0 -12 16 0 Q 10 10 0 4 Q -10 10 -16 0 Z`}
+        fill="#9b59b6"
+        opacity={0.85}
+      />
+      <Circle cx={0} cy={0} r={4} fill="#cc88ff" />
+    </G>
+  );
+}
+
+function WithdrawSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const pulse = 0.7 + 0.3 * Math.sin(age * 0.01);
+  return (
+    <G x={x} y={y}>
+      <Circle cx={0} cy={0} r={18 * pulse} fill="#e91e63" opacity={0.15} />
+      <Circle cx={0} cy={0} r={11 * pulse} fill="#e91e63" opacity={0.4} />
+      <Circle cx={0} cy={0} r={6} fill="#ff69b4" />
+      <Circle cx={0} cy={0} r={3} fill="#ffffff" opacity={0.9} />
+    </G>
+  );
+}
+
+function FireballSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const flicker = 0.85 + 0.15 * Math.sin(age * 0.02);
+  return (
+    <G x={x} y={y}>
+      <Circle cx={0} cy={0} r={18 * flicker} fill="#ff4400" opacity={0.2} />
+      <Circle cx={0} cy={0} r={13} fill="#ff6600" />
+      <Circle cx={-4} cy={-4} r={6} fill="#ffdd00" />
+      <Circle cx={2} cy={2} r={3} fill="#ffffff" opacity={0.7} />
+    </G>
+  );
+}
+
+function LightningSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const flicker = Math.sin(age * 0.05) > 0 ? 1 : 0.5;
+  return (
+    <G x={x} y={y} opacity={flicker}>
+      <Circle cx={0} cy={0} r={14} fill="#ffd700" opacity={0.25} />
+      <Circle cx={0} cy={0} r={8} fill="#ffffaa" />
+      <Circle cx={0} cy={0} r={4} fill="#ffffff" />
+    </G>
+  );
+}
+
+// --- Decorations ---
+function Cactus({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <G x={x} y={y}>
+      <Rect x={-5 * s} y={-32 * s} width={10 * s} height={32 * s} fill="#4a7a32" rx={2} />
+      <Rect x={-14 * s} y={-24 * s} width={9 * s} height={7 * s} fill="#4a7a32" rx={2} />
+      <Rect x={-14 * s} y={-24 * s} width={3 * s} height={12 * s} fill="#4a7a32" rx={1} />
+      <Rect x={5 * s} y={-20 * s} width={9 * s} height={7 * s} fill="#4a7a32" rx={2} />
+      <Rect x={12 * s} y={-20 * s} width={3 * s} height={12 * s} fill="#4a7a32" rx={1} />
+      {/* highlight */}
+      <Rect x={-3 * s} y={-30 * s} width={3 * s} height={28 * s} fill="#6aaa48" rx={1} opacity={0.5} />
+    </G>
+  );
+}
+
+function DeadTree({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <G x={x} y={y}>
+      <Rect x={-5 * s} y={-44 * s} width={10 * s} height={44 * s} fill="#4a2e12" rx={2} />
+      <Rect x={-20 * s} y={-32 * s} width={15 * s} height={5 * s} fill="#4a2e12" rx={2} />
+      <Rect x={-22 * s} y={-32 * s} width={5 * s} height={14 * s} fill="#4a2e12" rx={2} />
+      <Rect x={5 * s} y={-28 * s} width={16 * s} height={5 * s} fill="#4a2e12" rx={2} />
+      <Rect x={18 * s} y={-28 * s} width={4 * s} height={10 * s} fill="#4a2e12" rx={2} />
+      <Rect x={-9 * s} y={-44 * s} width={5 * s} height={5 * s} fill="#4a2e12" rx={2} />
+      <Rect x={4 * s} y={-42 * s} width={6 * s} height={5 * s} fill="#4a2e12" rx={2} />
+    </G>
+  );
+}
+
+function Rock({ x, y, s }: { x: number; y: number; s: number }) {
+  return (
+    <G x={x} y={y}>
+      <Ellipse cx={0} cy={0} rx={16 * s} ry={10 * s} fill="#7a6555" />
+      <Ellipse cx={-3 * s} cy={-3 * s} rx={10 * s} ry={7 * s} fill="#9a8070" />
+      <Rect x={-6 * s} y={-5 * s} width={4 * s} height={2 * s} fill="#bba898" rx={1} opacity={0.7} />
+    </G>
+  );
+}
+
+function Flower({ x, y, s, col }: { x: number; y: number; s: number; col: string }) {
+  return (
+    <G x={x} y={y}>
+      <Rect x={-2 * s} y={-14 * s} width={4 * s} height={14 * s} fill="#4a7a30" rx={1} />
+      <Circle cx={0} cy={-17 * s} r={6 * s} fill={col} />
+      <Circle cx={0} cy={-17 * s} r={3 * s} fill="#ffeeaa" />
     </G>
   );
 }
 
 export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
+  const age = state.gameTime;
 
-  // Background tiles
+  // Background tiles (sand variation without harsh lines)
   const tiles = useMemo(() => {
-    const t: Array<{ x: number; y: number; shade: number; type: number }> = [];
-    const startTileX = Math.floor((camera.x - screenW / 2) / TILE_SIZE) - 1;
-    const startTileY = Math.floor((camera.y - screenH / 2) / TILE_SIZE) - 1;
-    const tilesX = Math.ceil(screenW / TILE_SIZE) + 3;
-    const tilesY = Math.ceil(screenH / TILE_SIZE) + 3;
+    const t: Array<{ x: number; y: number; shade: number }> = [];
+    const startTX = Math.floor((camera.x - screenW / 2) / TILE_SIZE) - 1;
+    const startTY = Math.floor((camera.y - screenH / 2) / TILE_SIZE) - 1;
+    const countX = Math.ceil(screenW / TILE_SIZE) + 3;
+    const countY = Math.ceil(screenH / TILE_SIZE) + 3;
 
-    for (let tx = startTileX; tx < startTileX + tilesX; tx++) {
-      for (let ty = startTileY; ty < startTileY + tilesY; ty++) {
-        const seed = tx * 1000 + ty;
-        const shade = seededRand(seed);
-        const type = Math.floor(seededRand(seed + 500) * 6); // 0-5 for decorations
-        t.push({ x: tx, y: ty, shade, type });
+    for (let tx = startTX; tx < startTX + countX; tx++) {
+      for (let ty = startTY; ty < startTY + countY; ty++) {
+        t.push({ x: tx, y: ty, shade: seededRand(tx * 997 + ty * 571) });
       }
     }
     return t;
-  }, [Math.floor(camera.x / TILE_SIZE), Math.floor(camera.y / TILE_SIZE), screenW, screenH]);
+  }, [Math.floor(camera.x / TILE_SIZE), Math.floor(camera.y / TILE_SIZE)]);
 
-  // Decorations (cacti, dead trees, rocks)
+  // Decorations
   const decorations = useMemo(() => {
     const d: Array<{ wx: number; wy: number; type: number; scale: number }> = [];
-    const gridSize = 120;
-    const startGX = Math.floor((camera.x - screenW) / gridSize) - 1;
-    const startGY = Math.floor((camera.y - screenH) / gridSize) - 1;
-    const countX = Math.ceil(screenW * 2 / gridSize) + 2;
-    const countY = Math.ceil(screenH * 2 / gridSize) + 2;
+    const gridSize = 130;
+    const startGX = Math.floor((camera.x - screenW * 0.75) / gridSize) - 1;
+    const startGY = Math.floor((camera.y - screenH * 0.75) / gridSize) - 1;
+    const countX = Math.ceil(screenW * 1.5 / gridSize) + 2;
+    const countY = Math.ceil(screenH * 1.5 / gridSize) + 2;
 
     for (let gx = startGX; gx < startGX + countX; gx++) {
       for (let gy = startGY; gy < startGY + countY; gy++) {
         const seed = gx * 7919 + gy * 6271;
         const r = seededRand(seed);
-        if (r < 0.3) {
-          const wx = gx * gridSize + seededRand(seed + 1) * gridSize;
-          const wy = gy * gridSize + seededRand(seed + 2) * gridSize;
-          const type = Math.floor(seededRand(seed + 3) * 4);
-          const scale = 0.6 + seededRand(seed + 4) * 0.8;
-          d.push({ wx, wy, type, scale });
+        if (r < 0.28) {
+          d.push({
+            wx: gx * gridSize + seededRand(seed + 1) * gridSize,
+            wy: gy * gridSize + seededRand(seed + 2) * gridSize,
+            type: Math.floor(seededRand(seed + 3) * 4),
+            scale: 0.55 + seededRand(seed + 4) * 0.75,
+          });
         }
       }
     }
     return d;
-  }, [Math.floor(camera.x / 60), Math.floor(camera.y / 60), screenW, screenH]);
-
-  const age = state.gameTime;
+  }, [Math.floor(camera.x / 65), Math.floor(camera.y / 65)]);
 
   return (
     <View style={[styles.container, { width: screenW, height: screenH }]}>
-      <Svg width={screenW} height={screenH}>
-        {/* Background tiles */}
+      <Svg
+        width={screenW}
+        height={screenH}
+        style={{ position: 'absolute', top: 0, left: 0 }}
+      >
+        <Defs>
+          <RadialGradient id="glow_blue" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#66ccff" stopOpacity="0.9" />
+            <Stop offset="100%" stopColor="#0088cc" stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="glow_pink" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#ff88cc" stopOpacity="0.8" />
+            <Stop offset="100%" stopColor="#cc0066" stopOpacity="0" />
+          </RadialGradient>
+          <RadialGradient id="glow_fire" cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#ffcc44" stopOpacity="0.9" />
+            <Stop offset="100%" stopColor="#ff4400" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+
+        {/* BACKGROUND TILES */}
         {tiles.map(tile => {
           const sx = tile.x * TILE_SIZE - camera.x + screenW / 2;
           const sy = tile.y * TILE_SIZE - camera.y + screenH / 2;
-          const baseColor = `rgb(${185 + Math.floor(tile.shade * 25)}, ${150 + Math.floor(tile.shade * 20)}, ${95 + Math.floor(tile.shade * 20)})`;
-          const hasDark = tile.type === 3 && tile.shade < 0.4;
+          const v = Math.floor(tile.shade * 20);
+          const r = 195 + v;
+          const g = 160 + Math.floor(v * 0.8);
+          const b = 100 + Math.floor(v * 0.5);
           return (
-            <Rect key={`${tile.x}_${tile.y}`}
+            <Rect
+              key={`t${tile.x}_${tile.y}`}
               x={sx} y={sy}
-              width={TILE_SIZE} height={TILE_SIZE}
-              fill={hasDark ? '#a09060' : baseColor}
+              width={TILE_SIZE + 1}
+              height={TILE_SIZE + 1}
+              fill={`rgb(${r},${g},${b})`}
             />
           );
         })}
 
-        {/* Decorations */}
+        {/* DECORATIONS */}
         {decorations.map((dec, i) => {
-          const screen = worldToScreen({ x: dec.wx, y: dec.wy }, camera, screenW, screenH);
+          const sc = worldToScreen({ x: dec.wx, y: dec.wy }, camera, screenW, screenH);
           const s = dec.scale;
-          if (dec.type === 0) {
-            // Cactus
-            return (
-              <G key={`dec_${i}`} x={screen.x} y={screen.y}>
-                <Rect x={-5 * s} y={-30 * s} width={10 * s} height={30 * s} fill="#5a8a40" />
-                <Rect x={-14 * s} y={-22 * s} width={9 * s} height={6 * s} fill="#5a8a40" />
-                <Rect x={5 * s} y={-18 * s} width={9 * s} height={6 * s} fill="#5a8a40" />
-              </G>
-            );
-          }
-          if (dec.type === 1) {
-            // Dead tree
-            return (
-              <G key={`dec_${i}`} x={screen.x} y={screen.y}>
-                <Rect x={-5 * s} y={-40 * s} width={10 * s} height={40 * s} fill="#5a3a1a" />
-                <Rect x={-18 * s} y={-30 * s} width={13 * s} height={5 * s} fill="#5a3a1a" />
-                <Rect x={5 * s} y={-26 * s} width={14 * s} height={4 * s} fill="#5a3a1a" />
-                <Rect x={-10 * s} y={-40 * s} width={8 * s} height={4 * s} fill="#5a3a1a" />
-                <Rect x={2 * s} y={-38 * s} width={7 * s} height={4 * s} fill="#5a3a1a" />
-              </G>
-            );
-          }
-          if (dec.type === 2) {
-            // Rock
-            return (
-              <G key={`dec_${i}`} x={screen.x} y={screen.y}>
-                <Ellipse cx={0} cy={0} rx={15 * s} ry={10 * s} fill="#887055" />
-                <Ellipse cx={-4 * s} cy={-3 * s} rx={10 * s} ry={7 * s} fill="#a08868" />
-              </G>
-            );
-          }
-          // Flower/plant
-          return (
-            <G key={`dec_${i}`} x={screen.x} y={screen.y}>
-              <Rect x={-2 * s} y={-12 * s} width={4 * s} height={12 * s} fill="#5a7a30" />
-              <Circle cx={0} cy={-14 * s} r={5 * s} fill={dec.scale > 1 ? '#cc66aa' : '#ee9944'} />
-            </G>
-          );
+          if (dec.type === 0) return <Cactus key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
+          if (dec.type === 1) return <DeadTree key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
+          if (dec.type === 2) return <Rock key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
+          const flColors = ['#cc66aa', '#ee8844', '#aa44cc', '#dd6622'];
+          return <Flower key={`d${i}`} x={sc.x} y={sc.y} s={s} col={flColors[i % 4]} />;
         })}
 
-        {/* Particles */}
+        {/* PARTICLES */}
         {state.particles.map(p => {
-          const screen = worldToScreen(p.pos, camera, screenW, screenH);
-          const alpha = p.life / p.maxLife;
+          const sc = worldToScreen(p.pos, camera, screenW, screenH);
+          const alpha = Math.max(0, p.life / p.maxLife);
           return (
-            <Circle key={p.id}
-              cx={screen.x} cy={screen.y}
-              r={p.size * alpha}
-              fill={p.color}
-              opacity={alpha}
-            />
+            <Circle key={p.id} cx={sc.x} cy={sc.y}
+              r={p.size * alpha} fill={p.color} opacity={alpha} />
           );
         })}
 
-        {/* Projectiles */}
+        {/* PROJECTILES */}
         {state.projectiles.map(proj => {
-          const screen = worldToScreen(proj.pos, camera, screenW, screenH);
+          const sc = worldToScreen(proj.pos, camera, screenW, screenH);
           const projAge = proj.maxLife - proj.life;
-          return (
-            <ProjectileSprite
-              key={proj.id}
-              x={screen.x}
-              y={screen.y}
-              color={proj.color}
-              size={proj.size}
-              weaponType={proj.weaponType}
-              age={projAge}
-            />
-          );
+          if (proj.weaponType === 'chakram')
+            return <ChakramSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'boomerang')
+            return <BoomerangSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'withdraw')
+            return <WithdrawSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'fireball')
+            return <FireballSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          return <LightningSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
         })}
 
-        {/* Enemies */}
+        {/* ENEMIES */}
         {state.enemies.map(enemy => {
-          const screen = worldToScreen(enemy.pos, camera, screenW, screenH);
+          const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
           return (
             <EnemySprite
               key={enemy.id}
-              x={screen.x}
-              y={screen.y}
-              hp={enemy.hp}
-              maxHp={enemy.maxHp}
+              x={sc.x} y={sc.y}
+              hp={enemy.hp} maxHp={enemy.maxHp}
               variant={enemy.variant}
               flash={enemy.flashTimer > 0}
               radius={enemy.radius}
@@ -310,33 +364,45 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* Player */}
+        {/* PLAYER */}
         <PlayerSprite
           x={screenW / 2}
           y={screenH / 2}
           invincible={state.player.invincibleTimer > 0}
         />
 
-        {/* Damage Numbers */}
+        {/* DAMAGE NUMBERS */}
         {state.damageNumbers.map(dn => {
-          const screen = worldToScreen(dn.pos, camera, screenW, screenH);
+          const sc = worldToScreen(dn.pos, camera, screenW, screenH);
           const progress = dn.age / dn.maxAge;
-          const sy = screen.y - progress * 45;
-          const alpha = 1 - Math.max(0, progress - 0.5) * 2;
-          const scale = dn.isCrit ? 1 + (1 - progress) * 0.5 : 1;
+          const sy = sc.y - progress * 50;
+          const alpha = 1 - Math.max(0, (progress - 0.5) * 2);
+          const fontSize = dn.isCrit ? 20 : 15;
+          const strokeWidth = dn.isCrit ? 3 : 2;
 
           return (
-            <G key={dn.id} x={screen.x} y={sy} opacity={alpha}>
-              <Rect
-                x={dn.isCrit ? -22 * scale : -16}
-                y={-14 * scale}
-                width={dn.isCrit ? 44 * scale : 32}
-                height={16 * scale}
-                fill="rgba(0,0,0,0.5)"
-                rx={2}
-              />
-              {/* We can't render text in SVG easily, render colored number blocks */}
-              <Circle cx={0} cy={-6} r={dn.isCrit ? 8 : 6} fill={dn.color} opacity={0.9} />
+            <G key={dn.id} opacity={alpha}>
+              {/* Shadow / stroke for readability */}
+              <SvgText
+                x={sc.x + 1} y={sy + 1}
+                fontSize={fontSize}
+                fontWeight="bold"
+                textAnchor="middle"
+                fill="#000000"
+                opacity={0.6}
+              >
+                {dn.isCrit ? `${dn.value}!` : `${dn.value}`}
+              </SvgText>
+              {/* Main text */}
+              <SvgText
+                x={sc.x} y={sy}
+                fontSize={fontSize}
+                fontWeight="bold"
+                textAnchor="middle"
+                fill={dn.isCrit ? '#ff6b35' : '#ffffff'}
+              >
+                {dn.isCrit ? `${dn.value}!` : `${dn.value}`}
+              </SvgText>
             </G>
           );
         })}
@@ -348,5 +414,6 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
+    backgroundColor: '#c8a464',
   },
 });
