@@ -266,10 +266,12 @@ function ChakramSprite({ x, y, age }: { x: number; y: number; age: number }) {
   );
 }
 
-function BoomerangSprite({ x, y, velX, velY }: { x: number; y: number; velX: number; velY: number }) {
-  const angle = Math.atan2(velY, velX) * 180 / Math.PI;
+function BoomerangSprite({ x, y, velX, velY, age }: { x: number; y: number; velX: number; velY: number; age: number }) {
+  const headingAngle = Math.atan2(velY, velX) * 180 / Math.PI;
+  const spinAngle = age * 0.45; // visible spin over time
+  const totalAngle = headingAngle + spinAngle;
   return (
-    <G x={x} y={y} rotation={angle} origin="0,0">
+    <G x={x} y={y} rotation={totalAngle} origin="0,0">
       <Path
         d={`M -16 0 Q 0 -14 16 0 Q 10 12 0 5 Q -10 12 -16 0 Z`}
         fill="#9b59b6"
@@ -526,7 +528,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           if (proj.weaponType === 'chakram')
             return <ChakramSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
           if (proj.weaponType === 'boomerang')
-            return <BoomerangSprite key={proj.id} x={sc.x} y={sc.y} velX={proj.vel.x} velY={proj.vel.y} />;
+            return <BoomerangSprite key={proj.id} x={sc.x} y={sc.y} velX={proj.vel.x} velY={proj.vel.y} age={projAge} />;
           if (proj.weaponType === 'withdraw')
             return <WithdrawSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
           if (proj.weaponType === 'fireball')

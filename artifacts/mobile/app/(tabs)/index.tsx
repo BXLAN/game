@@ -44,7 +44,7 @@ export default function GameScreen() {
   const lastTickRef = useRef<number>(0);
   const rafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const spawnIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastBannerWaveRef = useRef(0);
+  const lastBannerWaveRef = useRef(1); // starts at 1 so wave-1 level-ups never trigger banner
   const isRunningRef = useRef(false);
   const prevPhaseRef = useRef<string>('title');
 
@@ -74,7 +74,7 @@ export default function GameScreen() {
     if (
       prevPhaseRef.current === 'upgrade' &&
       gameState.phase === 'playing' &&
-      gameState.wave !== lastBannerWaveRef.current
+      gameState.wave > lastBannerWaveRef.current
     ) {
       lastBannerWaveRef.current = gameState.wave;
       setWaveBannerWave(gameState.wave);
@@ -166,7 +166,7 @@ export default function GameScreen() {
     joystickRef.current = { x: 0, y: 0 };
     lastTickRef.current = 0;
     prevPhaseRef.current = 'playing';
-    lastBannerWaveRef.current = 0;
+    lastBannerWaveRef.current = 1;
     setShowWaveBanner(false);
 
     const fresh = initGame();
