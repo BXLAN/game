@@ -73,6 +73,22 @@ const GUY_FRAME_DISPLAY_W = 44;
 const GUY_FRAME_DISPLAY_H = Math.round(GUY_FRAME_DISPLAY_W * (384 / 175)); // 96
 const GUY_STRIDE_COUNT = 7; // frames 1–7 are the walk cycle
 
+// --- Armored Knight — 8 frames extracted from green-screen sprite sheet (~175×381 px each)
+const ARMORED_FRAMES = [
+  require('../assets/frames/armored_0.png'),
+  require('../assets/frames/armored_1.png'),
+  require('../assets/frames/armored_2.png'),
+  require('../assets/frames/armored_3.png'),
+  require('../assets/frames/armored_4.png'),
+  require('../assets/frames/armored_5.png'),
+  require('../assets/frames/armored_6.png'),
+  require('../assets/frames/armored_7.png'),
+] as const;
+
+const ARMORED_FRAME_DISPLAY_W = 44;
+const ARMORED_FRAME_DISPLAY_H = Math.round(ARMORED_FRAME_DISPLAY_W * (381 / 175)); // 96
+const ARMORED_STRIDE_COUNT = 7; // frames 1–7 are the walk cycle
+
 // expo-image handles iOS alpha premultiplication and source-swap correctly:
 // no black fringe, no flicker, no caching stale frames.
 // transition={null} disables the built-in fade so frame changes are instant.
@@ -123,6 +139,32 @@ function PlayerGuySprite({
         source={GUY_FRAMES[frameIndex]}
         transition={null}
         style={{ width: GUY_FRAME_DISPLAY_W, height: GUY_FRAME_DISPLAY_H }}
+      />
+    </View>
+  );
+}
+
+function PlayerArmoredSprite({
+  screenW, screenH, frameIndex, flipX, invincible,
+}: {
+  screenW: number; screenH: number;
+  frameIndex: number; flipX: number; invincible: boolean;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: screenW / 2 - ARMORED_FRAME_DISPLAY_W / 2,
+        top: screenH / 2 - ARMORED_FRAME_DISPLAY_H * 0.57,
+        opacity: invincible ? 0.45 : 1,
+        transform: [{ scaleX: flipX }],
+      }}
+    >
+      <ExpoImage
+        source={ARMORED_FRAMES[frameIndex]}
+        transition={null}
+        style={{ width: ARMORED_FRAME_DISPLAY_W, height: ARMORED_FRAME_DISPLAY_H }}
       />
     </View>
   );
@@ -878,6 +920,10 @@ export default function GameCanvas({ state, screenW, screenH, characterId = 'kni
     ? 1 + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % GUY_STRIDE_COUNT)
     : 0;
 
+  const armoredFrameIndex = walkStartRef.current !== null
+    ? 1 + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % ARMORED_STRIDE_COUNT)
+    : 0;
+
   // Sprite frames face LEFT; flip horizontally only when moving right.
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
@@ -1212,6 +1258,14 @@ export default function GameCanvas({ state, screenW, screenH, characterId = 'kni
             screenW={screenW}
             screenH={screenH}
             frameIndex={guyFrameIndex}
+            flipX={spriteFlipX}
+            invincible={state.player.invincibleTimer > 0}
+          />
+        : characterId === 'armored'
+        ? <PlayerArmoredSprite
+            screenW={screenW}
+            screenH={screenH}
+            frameIndex={armoredFrameIndex}
             flipX={spriteFlipX}
             invincible={state.player.invincibleTimer > 0}
           />

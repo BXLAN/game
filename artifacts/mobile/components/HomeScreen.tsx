@@ -22,8 +22,9 @@ const CHARACTER_OPTIONS: {
   label: string;
   preview: ReturnType<typeof require>;
 }[] = [
-  { id: 'knight', label: 'KNIGHT', preview: require('../assets/frames/walk_0.png') },
-  { id: 'guy',    label: 'GUY',    preview: require('../assets/frames/guy_0.png') },
+  { id: 'knight',  label: 'KNIGHT',  preview: require('../assets/frames/walk_0.png') },
+  { id: 'guy',     label: 'GUY',     preview: require('../assets/frames/guy_0.png') },
+  { id: 'armored', label: 'ARMORED', preview: require('../assets/frames/armored_0.png') },
 ];
 
 interface Props {
@@ -557,8 +558,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
     borderRadius: 10,
     paddingVertical: 10,
-    paddingHorizontal: 16,
-    width: 110,
+    paddingHorizontal: 10,
+    width: 95,
     position: 'relative',
   },
   characterCardSelected: {

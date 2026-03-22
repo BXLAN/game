@@ -5,7 +5,7 @@ import { StatBuffs } from '../data/items';
 const STORAGE_KEY = 'ks_player_profile_v1';
 const SETTINGS_KEY = 'ks_settings_v1';
 
-export type CharacterId = 'knight' | 'guy';
+export type CharacterId = 'knight' | 'guy' | 'armored';
 
 export interface PlayerProfile {
   gold: number;
