@@ -1,8 +1,8 @@
 export type Vec2 = { x: number; y: number };
 
-export type WeaponType = 'chakram' | 'boomerang' | 'withdraw' | 'fireball' | 'lightning';
-export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy' | 'Passive';
-export type PassiveType = 'speed' | 'hpRegen' | 'armor' | 'magnet';
+export type WeaponType = 'chakram' | 'boomerang' | 'withdraw' | 'fireball' | 'lightning' | 'cross' | 'frost' | 'glaive' | 'nova';
+export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy' | 'Ice' | 'Passive';
+export type PassiveType = 'speed' | 'hpRegen' | 'armor' | 'magnet' | 'critChance' | 'maxHp' | 'damageBoost';
 export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss' | 'shaman' | 'exploder' | 'orc' | 'witch' | 'spider';
 
 export type WaveType = 'standard' | 'goblin_horde' | 'undead_rising' | 'demon_raid' | 'swarm';
@@ -164,6 +164,8 @@ export interface GameState {
     magnetRadius: number;
     hpRegenRate: number;
     xpMultiplier: number;
+    critChance: number;
+    damageBoost: number;
     passives: PassiveType[];
   };
   enemies: Enemy[];

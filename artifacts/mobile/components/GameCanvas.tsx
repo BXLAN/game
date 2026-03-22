@@ -734,6 +734,63 @@ function LightningSprite({ x, y, age }: { x: number; y: number; age: number }) {
   );
 }
 
+function CrossSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const rot = (age * 0.007) % (Math.PI * 2);
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  return (
+    <G x={x} y={y}>
+      <Circle cx={0} cy={0} r={20} fill="rgba(255,215,0,0.15)" />
+      <Line x1={cos * -15} y1={sin * -15} x2={cos * 15} y2={sin * 15} stroke="#ffd700" strokeWidth={5} />
+      <Line x1={sin * -15} y1={cos * -15} x2={sin * 15} y2={cos * 15} stroke="#ffd700" strokeWidth={5} />
+      <Circle cx={0} cy={0} r={5} fill="#ffd700" />
+      <Circle cx={0} cy={0} r={3} fill="#ffffff" opacity={0.9} />
+    </G>
+  );
+}
+
+function FrostSprite({ x, y, velX, velY }: { x: number; y: number; velX: number; velY: number }) {
+  const rotDeg = (Math.atan2(velY, velX) * 180) / Math.PI;
+  return (
+    <G x={x} y={y} rotation={rotDeg} origin="0,0">
+      <Circle cx={0} cy={0} r={16} fill="rgba(136,238,255,0.18)" />
+      <Path d="M 0 -12 L 7 -6 L 7 6 L 0 12 L -7 6 L -7 -6 Z" fill="#88eeff" opacity={0.85} />
+      <Path d="M 0 -8 L 5 -4 L 5 4 L 0 8 L -5 4 L -5 -4 Z" fill="#ccf8ff" opacity={0.6} />
+      <Line x1={-11} y1={0} x2={11} y2={0} stroke="#ffffff" strokeWidth={1.5} opacity={0.7} />
+      <Line x1={0} y1={-11} x2={0} y2={11} stroke="#ffffff" strokeWidth={1.5} opacity={0.7} />
+      <Circle cx={0} cy={0} r={3} fill="#ffffff" opacity={0.9} />
+    </G>
+  );
+}
+
+function GlaiveSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const rot = (age * 0.014) % (Math.PI * 2);
+  const rotDeg = (rot * 180) / Math.PI;
+  return (
+    <G x={x} y={y} rotation={rotDeg} origin="0,0">
+      <Circle cx={0} cy={0} r={26} fill="rgba(68,255,136,0.12)" />
+      <Circle cx={0} cy={0} r={22} fill="none" stroke="#44ff88" strokeWidth={2.5} opacity={0.5} />
+      <Path d="M 0 -20 Q 14 -6 20 0 Q 14 8 0 20 Q -6 8 -10 0 Q -6 -8 0 -20 Z" fill="#44ff88" opacity={0.9} />
+      <Path d="M 0 -14 Q 8 -4 12 0 Q 8 5 0 14 Q -3 5 -5 0 Q -3 -4 0 -14 Z" fill="#aaffcc" opacity={0.8} />
+      <Circle cx={0} cy={0} r={5} fill="#44ff88" />
+      <Circle cx={0} cy={0} r={3} fill="#ffffff" opacity={0.95} />
+    </G>
+  );
+}
+
+function NovaSprite({ x, y, age }: { x: number; y: number; age: number }) {
+  const pulse = 0.8 + 0.2 * Math.sin(age * 0.018);
+  return (
+    <G x={x} y={y}>
+      <Circle cx={0} cy={0} r={18 * pulse} fill="#cc44ff" opacity={0.18} />
+      <Circle cx={0} cy={0} r={13 * pulse} fill="#cc44ff" opacity={0.28} />
+      <Circle cx={0} cy={0} r={8} fill="#cc44ff" />
+      <Circle cx={0} cy={0} r={5} fill="#ee88ff" opacity={0.9} />
+      <Circle cx={0} cy={0} r={2.5} fill="#ffffff" opacity={0.95} />
+    </G>
+  );
+}
+
 // --- XP Gems ---
 function XpGemSprite({ x, y, value }: { x: number; y: number; value: number }) {
   const col = value >= 5 ? '#dd44ff' : value >= 3 ? '#4488ff' : '#44ee88';
@@ -930,6 +987,14 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
             return <WithdrawSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
           if (proj.weaponType === 'fireball')
             return <FireballSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'cross')
+            return <CrossSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'frost')
+            return <FrostSprite key={proj.id} x={sc.x} y={sc.y} velX={proj.vel.x} velY={proj.vel.y} />;
+          if (proj.weaponType === 'glaive')
+            return <GlaiveSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
+          if (proj.weaponType === 'nova')
+            return <NovaSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
           return <LightningSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
         })}
 
@@ -942,12 +1007,23 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           const isDemonWindup = enemy.type === 'demon' && enemy.abilityState === 'windup';
           const isDemonDashing = enemy.type === 'demon' && enemy.abilityState === 'dash';
           const isSpeedBoosted = (enemy.type === 'goblin' || enemy.type === 'orc') && (enemy.speedMultiplier ?? 1) > 1;
+          const isFrozen = (enemy.speedMultiplier ?? 1) < 1;
           const isReanimating = (enemy.reanimateFlashTimer ?? 0) > 0;
           const bossColor = enemy.isBoss && enemy.bossVariant
             ? WAVE_TYPE_CONFIGS[enemy.bossVariant].bossColor
             : undefined;
           return (
             <G key={enemy.id}>
+              {isFrozen && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.45}
+                  fill="rgba(136,238,255,0.18)"
+                  stroke="#88eeff"
+                  strokeWidth={2}
+                  opacity={0.75}
+                />
+              )}
               {isTelegraphing && (
                 <Circle
                   cx={sc.x} cy={sc.y}

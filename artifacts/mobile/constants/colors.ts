@@ -32,6 +32,10 @@ const colors = {
   withdrawColor: '#ff22aa',
   fireballColor: '#ff6600',
   lightningColor: '#ffee00',
+  crossColor: '#ffd700',
+  frostColor: '#88eeff',
+  glaiveColor: '#44ff88',
+  novaColor: '#cc44ff',
 
   // Enemy
   enemyColor: '#44cc44',

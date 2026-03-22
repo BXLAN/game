@@ -207,6 +207,8 @@ export function initGame(buffs?: StatBuffs): GameState {
       magnetRadius: 80,
       hpRegenRate: buffs?.hpRegenRate ?? 0,
       xpMultiplier: 1 + (buffs?.xpMultiplier ?? 0),
+      critChance: 0.15,
+      damageBoost: 1.0,
       passives: [],
     },
     enemies: [],
@@ -342,11 +344,17 @@ function createProjectile(
   let life = 1800;
   if (weapon.id === 'boomerang') life = 1200;
   else if (weapon.id === 'lightning') life = 400;
+  else if (weapon.id === 'cross') life = 1400;
+  else if (weapon.id === 'frost') life = 1600;
+  else if (weapon.id === 'glaive') life = 2200;
+  else if (weapon.id === 'nova') life = 1100;
 
   let pierce = 1;
   if (weapon.id === 'chakram') pierce = 3;
   else if (weapon.id === 'boomerang') pierce = 5;
   else if (weapon.id === 'lightning') pierce = 999;
+  else if (weapon.id === 'cross') pierce = 2;
+  else if (weapon.id === 'glaive') pierce = 10;
 
   return {
     id: uid(),
@@ -525,10 +533,14 @@ export function tickGame(
       const target = nearestEnemy(s.player.pos, s.enemies);
       if (!target) continue;
 
-      if (weapon.id === 'withdraw') {
+      const boostedWeapon = s.player.damageBoost !== 1
+        ? { ...weapon, damage: Math.round(weapon.damage * s.player.damageBoost) }
+        : weapon;
+
+      if (weapon.id === 'withdraw' || weapon.id === 'cross' || weapon.id === 'nova') {
         for (let i = 0; i < weapon.count; i++) {
           const angle = (i / weapon.count) * Math.PI * 2;
-          newProjectiles.push(createProjectile(weapon, s.player.pos, {
+          newProjectiles.push(createProjectile(boostedWeapon, s.player.pos, {
             x: s.player.pos.x + Math.cos(angle) * 100,
             y: s.player.pos.y + Math.sin(angle) * 100,
           }));
@@ -536,7 +548,7 @@ export function tickGame(
       } else {
         for (let i = 0; i < weapon.count; i++) {
           const spread = weapon.count > 1 ? (i - (weapon.count - 1) / 2) * 0.25 : 0;
-          newProjectiles.push(createProjectile(weapon, s.player.pos, target.pos, spread));
+          newProjectiles.push(createProjectile(boostedWeapon, s.player.pos, target.pos, spread));
         }
       }
     }
@@ -583,7 +595,7 @@ export function tickGame(
       const hitRadius = p.size + enemy.radius;
       if (distSq(p.pos, enemy.pos) < hitRadius * hitRadius) {
         p.hitEnemies.add(enemy.id);
-        const crit = Math.random() < 0.15;
+        const crit = Math.random() < s.player.critChance;
         const rawDmg = Math.round(p.damage * (crit ? 2 : 1));
         const newHp = enemy.hp - rawDmg;
 
@@ -594,7 +606,7 @@ export function tickGame(
           isCrit: crit,
           age: 0,
           maxAge: 900,
-          color: crit ? '#ff6b35' : '#fff',
+          color: crit ? '#ff6b35' : (p.weaponType === 'frost' ? '#88eeff' : '#fff'),
         });
 
         if (p.weaponType === 'fireball') {
@@ -670,7 +682,10 @@ export function tickGame(
             }
           }
         } else {
-          newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120 });
+          const frostSlow = (p.weaponType === 'frost' && (enemy.speedMultiplier ?? 1) <= 1)
+            ? { speedMultiplier: 0.45, speedMultiplierTimer: 1800 }
+            : {};
+          newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120, ...frostSlow });
         }
 
         if (p.hitEnemies.size >= p.pierce) projDead = true;
@@ -1128,8 +1143,8 @@ function tickRegularEnemy(
   let reanimateFlashTimer = (e.reanimateFlashTimer ?? 0) - dt;
   let chargeVel = e.chargeVel;
 
-  // Decay speed boost
-  if (speedMultiplierTimer <= 0 && speedMultiplier > 1) {
+  // Decay speed modifier (boost or slow)
+  if (speedMultiplierTimer <= 0 && speedMultiplier !== 1) {
     speedMultiplier = 1;
   }
 
@@ -1311,13 +1326,16 @@ export function applyUpgrade(state: GameState, choice: UpgradeOption): GameState
   if ('isPassive' in choice) {
     const p = choice as PassiveUpgrade;
     const newPassives = [...state.player.passives, p.id];
-    let { speed, armor, magnetRadius, hpRegenRate } = state.player;
+    let { speed, armor, magnetRadius, hpRegenRate, critChance, damageBoost, maxHp, hp } = state.player;
 
     switch (p.id) {
       case 'speed': speed = speed * 1.15; break;
       case 'armor': armor = Math.min(armor + 0.15, 0.65); break;
       case 'magnet': magnetRadius += 50; break;
       case 'hpRegen': hpRegenRate += 2; break;
+      case 'critChance': critChance = Math.min(critChance + 0.12, 0.75); break;
+      case 'maxHp': maxHp += 25; hp = Math.min(hp + 25, maxHp); break;
+      case 'damageBoost': damageBoost = damageBoost * 1.15; break;
     }
 
     return {
@@ -1328,6 +1346,10 @@ export function applyUpgrade(state: GameState, choice: UpgradeOption): GameState
         armor,
         magnetRadius,
         hpRegenRate,
+        critChance,
+        damageBoost,
+        maxHp,
+        hp,
         passives: newPassives,
       },
     };
