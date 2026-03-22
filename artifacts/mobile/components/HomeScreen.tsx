@@ -8,13 +8,23 @@ import {
   Animated,
   Platform,
   Switch,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import colors from '../constants/colors';
-import { PlayerProfile, computeEquippedBuffs } from '../hooks/usePlayerProfile';
+import { PlayerProfile, CharacterId, computeEquippedBuffs } from '../hooks/usePlayerProfile';
 import { ITEMS_CATALOG, Item } from '../data/items';
 import InventoryModal from './InventoryModal';
 import ShopModal from './ShopModal';
+
+const CHARACTER_OPTIONS: {
+  id: CharacterId;
+  label: string;
+  preview: ReturnType<typeof require>;
+}[] = [
+  { id: 'knight', label: 'KNIGHT', preview: require('../assets/frames/walk_0.png') },
+  { id: 'guy',    label: 'GUY',    preview: require('../assets/frames/guy_0.png') },
+];
 
 interface Props {
   profile: PlayerProfile;
@@ -26,6 +36,7 @@ interface Props {
   hapticsEnabled: boolean;
   onToggleSound: () => void;
   onToggleHaptics: () => void;
+  onSelectCharacter: (id: CharacterId) => void;
 }
 
 function StatBonusRow({ buffs }: { buffs: ReturnType<typeof computeEquippedBuffs> }) {
@@ -130,6 +141,7 @@ export default function HomeScreen({
   hapticsEnabled,
   onToggleSound,
   onToggleHaptics,
+  onSelectCharacter,
 }: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? 44 : insets.top;
@@ -228,6 +240,34 @@ export default function HomeScreen({
             <View style={styles.subtitleLine} />
             <Text style={styles.subtitleText}>SURVIVE THE HORDE</Text>
             <View style={styles.subtitleLine} />
+          </View>
+        </View>
+
+        {/* Character Select */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>CHARACTER</Text>
+          <View style={styles.characterRow}>
+            {CHARACTER_OPTIONS.map(ch => {
+              const isSelected = (profile.selectedCharacterId ?? 'knight') === ch.id;
+              return (
+                <TouchableOpacity
+                  key={ch.id}
+                  onPress={() => onSelectCharacter(ch.id)}
+                  style={[styles.characterCard, isSelected && styles.characterCardSelected]}
+                  activeOpacity={0.75}
+                >
+                  <Image
+                    source={ch.preview}
+                    style={styles.characterPreview}
+                    resizeMode="contain"
+                  />
+                  <Text style={[styles.characterLabel, isSelected && styles.characterLabelSelected]}>
+                    {ch.label}
+                  </Text>
+                  {isSelected && <View style={styles.characterCheckmark}><Text style={{ color: '#000', fontSize: 11, fontWeight: '800' }}>✓</Text></View>}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </View>
 
@@ -504,6 +544,51 @@ const styles = StyleSheet.create({
     color: '#000',
     fontSize: 10,
     fontFamily: 'Inter_700Bold',
+  },
+  characterRow: {
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'center',
+  },
+  characterCard: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    width: 110,
+    position: 'relative',
+  },
+  characterCardSelected: {
+    borderColor: colors.primary,
+    backgroundColor: `${colors.primary}22`,
+  },
+  characterPreview: {
+    width: 44,
+    height: 100,
+    marginBottom: 6,
+  },
+  characterLabel: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 11,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 1.5,
+  },
+  characterLabelSelected: {
+    color: colors.primary,
+  },
+  characterCheckmark: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 

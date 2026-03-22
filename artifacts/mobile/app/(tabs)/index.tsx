@@ -49,7 +49,7 @@ export default function GameScreen() {
   const [showBossWaveType, setShowBossWaveType] = useState<WaveType>('standard');
   const [lastGoldEarned, setLastGoldEarned] = useState(0);
 
-  const { profile, settings, loaded, equipItem, unequipItem, spendGold, recordRunResult, saveSettings } = usePlayerProfile();
+  const { profile, settings, loaded, equipItem, unequipItem, spendGold, recordRunResult, saveSettings, setCharacter } = usePlayerProfile();
   const soundEnabled = settings.soundEnabled;
   const hapticsEnabled = settings.hapticsEnabled;
 
@@ -298,6 +298,7 @@ export default function GameScreen() {
         hapticsEnabled={hapticsEnabled}
         onToggleSound={() => saveSettings({ ...settings, soundEnabled: !soundEnabled })}
         onToggleHaptics={() => saveSettings({ ...settings, hapticsEnabled: !hapticsEnabled })}
+        onSelectCharacter={setCharacter}
       />
     );
   }
@@ -332,7 +333,7 @@ export default function GameScreen() {
           },
         ]}
       >
-        <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
+        <GameCanvas state={gameState} screenW={screenW} screenH={screenH} characterId={profile.selectedCharacterId ?? 'knight'} />
       </View>
 
       {vignetteOpacity > 0 && (

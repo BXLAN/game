@@ -15,6 +15,7 @@ interface Props {
   state: GameState;
   screenW: number;
   screenH: number;
+  characterId?: string;
 }
 
 function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH: number): Vec2 {
@@ -56,6 +57,22 @@ const WALK_FRAME_MS = 100;
 const WALK_STRIDE_START = 1;
 const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
+// --- Guy character — 8 frames extracted from green-screen sprite sheet (175×384 px each)
+const GUY_FRAMES = [
+  require('../assets/frames/guy_0.png'),
+  require('../assets/frames/guy_1.png'),
+  require('../assets/frames/guy_2.png'),
+  require('../assets/frames/guy_3.png'),
+  require('../assets/frames/guy_4.png'),
+  require('../assets/frames/guy_5.png'),
+  require('../assets/frames/guy_6.png'),
+  require('../assets/frames/guy_7.png'),
+] as const;
+
+const GUY_FRAME_DISPLAY_W = 44;
+const GUY_FRAME_DISPLAY_H = Math.round(GUY_FRAME_DISPLAY_W * (384 / 175)); // 96
+const GUY_STRIDE_COUNT = 7; // frames 1–7 are the walk cycle
+
 // expo-image handles iOS alpha premultiplication and source-swap correctly:
 // no black fringe, no flicker, no caching stale frames.
 // transition={null} disables the built-in fade so frame changes are instant.
@@ -80,6 +97,32 @@ function PlayerRNSprite({
         source={WALK_FRAMES[frameIndex]}
         transition={null}
         style={{ width: FRAME_DISPLAY_W, height: FRAME_DISPLAY_H }}
+      />
+    </View>
+  );
+}
+
+function PlayerGuySprite({
+  screenW, screenH, frameIndex, flipX, invincible,
+}: {
+  screenW: number; screenH: number;
+  frameIndex: number; flipX: number; invincible: boolean;
+}) {
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: screenW / 2 - GUY_FRAME_DISPLAY_W / 2,
+        top: screenH / 2 - GUY_FRAME_DISPLAY_H * 0.57,
+        opacity: invincible ? 0.45 : 1,
+        transform: [{ scaleX: flipX }],
+      }}
+    >
+      <ExpoImage
+        source={GUY_FRAMES[frameIndex]}
+        transition={null}
+        style={{ width: GUY_FRAME_DISPLAY_W, height: GUY_FRAME_DISPLAY_H }}
       />
     </View>
   );
@@ -804,7 +847,7 @@ function XpGemSprite({ x, y, value }: { x: number; y: number; value: number }) {
   );
 }
 
-export default function GameCanvas({ state, screenW, screenH }: Props) {
+export default function GameCanvas({ state, screenW, screenH, characterId = 'knight' }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
 
@@ -829,6 +872,10 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
 
   const spriteFrameIndex = walkStartRef.current !== null
     ? WALK_STRIDE_START + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % WALK_STRIDE_COUNT)
+    : 0;
+
+  const guyFrameIndex = walkStartRef.current !== null
+    ? 1 + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % GUY_STRIDE_COUNT)
     : 0;
 
   // Sprite frames face LEFT; flip horizontally only when moving right.
@@ -1160,13 +1207,22 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
       </Svg>
 
       {/* Player character — frame computed from wall-clock time each RAF tick */}
-      <PlayerRNSprite
-        screenW={screenW}
-        screenH={screenH}
-        frameIndex={spriteFrameIndex}
-        flipX={spriteFlipX}
-        invincible={state.player.invincibleTimer > 0}
-      />
+      {characterId === 'guy'
+        ? <PlayerGuySprite
+            screenW={screenW}
+            screenH={screenH}
+            frameIndex={guyFrameIndex}
+            flipX={spriteFlipX}
+            invincible={state.player.invincibleTimer > 0}
+          />
+        : <PlayerRNSprite
+            screenW={screenW}
+            screenH={screenH}
+            frameIndex={spriteFrameIndex}
+            flipX={spriteFlipX}
+            invincible={state.player.invincibleTimer > 0}
+          />
+      }
     </View>
   );
 }

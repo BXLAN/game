@@ -5,11 +5,14 @@ import { StatBuffs } from '../data/items';
 const STORAGE_KEY = 'ks_player_profile_v1';
 const SETTINGS_KEY = 'ks_settings_v1';
 
+export type CharacterId = 'knight' | 'guy';
+
 export interface PlayerProfile {
   gold: number;
   ownedItemIds: string[];
   equippedItemIds: string[];
   bestScore: number;
+  selectedCharacterId: CharacterId;
 }
 
 export interface PlayerSettings {
@@ -22,6 +25,7 @@ const DEFAULT_PROFILE: PlayerProfile = {
   ownedItemIds: [],
   equippedItemIds: [],
   bestScore: 0,
+  selectedCharacterId: 'knight',
 };
 
 const DEFAULT_SETTINGS: PlayerSettings = {
@@ -131,6 +135,10 @@ export function usePlayerProfile() {
     });
   }, [applyAndPersist]);
 
+  const setCharacter = useCallback((characterId: CharacterId) => {
+    applyAndPersist({ ...profileRef.current, selectedCharacterId: characterId });
+  }, [applyAndPersist]);
+
   const recordRunResult = useCallback((score: number, kills: number, bossGoldBonus: number = 0) => {
     const scoreKillGold = Math.floor(score / 100) + kills * 2;
     const goldEarned = scoreKillGold + bossGoldBonus;
@@ -153,5 +161,6 @@ export function usePlayerProfile() {
     equipItem,
     unequipItem,
     recordRunResult,
+    setCharacter,
   };
 }
