@@ -1,4 +1,4 @@
-import React, { useMemo, memo, useState, useEffect } from 'react';
+import React, { useMemo, memo, useRef } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
@@ -48,35 +48,19 @@ const FRAME_NATURAL_H = 342;
 const FRAME_DISPLAY_W = 44;
 const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // 100
 
-// Self-contained walk animation — driven by its own 100ms interval so it never
-// stalls waiting for a game-state frame boundary. Starts at frame 1 immediately
-// when movement begins (skips frame 0 idle pose during walking).
-const WALK_INTERVAL_MS = 100;
-const WALK_START_FRAME = 1; // frames 1-5 are walking; 0 is idle
+// Frame rate for the walk cycle: one frame every 100 ms = 10 fps
+const WALK_FRAME_MS = 100;
+// Frames 1–5 are strides; frame 0 is the idle pose shown when still
+const WALK_STRIDE_START = 1;
+const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
+// Pure render component — frameIndex is computed by the parent every RAF tick
 const PlayerRNSprite = memo(function PlayerRNSprite({
-  screenW, screenH, isMoving, flipX, invincible,
+  screenW, screenH, frameIndex, flipX, invincible,
 }: {
   screenW: number; screenH: number;
-  isMoving: boolean; flipX: number; invincible: boolean;
+  frameIndex: number; flipX: number; invincible: boolean;
 }) {
-  const [frameIndex, setFrameIndex] = useState(0);
-
-  useEffect(() => {
-    if (!isMoving) {
-      setFrameIndex(0);
-      return;
-    }
-    // Jump immediately to first walk frame so animation starts with zero delay
-    setFrameIndex(WALK_START_FRAME);
-    let frame = WALK_START_FRAME;
-    const id = setInterval(() => {
-      frame = frame >= WALK_FRAMES.length - 1 ? WALK_START_FRAME : frame + 1;
-      setFrameIndex(frame);
-    }, WALK_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [isMoving]);
-
   return (
     <View
       pointerEvents="none"
@@ -562,7 +546,24 @@ function Flower({ x, y, s, col }: { x: number; y: number; s: number; col: string
 export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
-  const isMoving = state.walkTime > 0;
+
+  // Detect movement via velocity — reliable even if walkTime gets stale
+  const vel = state.player.vel;
+  const isMoving = vel.x * vel.x + vel.y * vel.y > 0.25;
+
+  // Wall-clock walk timer: track when movement started so frame cycles
+  // immediately from stride frame 1, independent of game-state updates
+  const walkStartRef = useRef<number | null>(null);
+  const now = Date.now();
+  if (isMoving) {
+    if (walkStartRef.current === null) walkStartRef.current = now;
+  } else {
+    walkStartRef.current = null;
+  }
+  const spriteFrameIndex = isMoving && walkStartRef.current !== null
+    ? WALK_STRIDE_START + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % WALK_STRIDE_COUNT)
+    : 0;
+
   // Sprite frames face LEFT; flip horizontally only when moving right.
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
@@ -818,11 +819,11 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         })}
       </Svg>
 
-      {/* Player character — self-animating sprite with internal 100ms timer */}
+      {/* Player character — frame computed from wall-clock time each RAF tick */}
       <PlayerRNSprite
         screenW={screenW}
         screenH={screenH}
-        isMoving={isMoving}
+        frameIndex={spriteFrameIndex}
         flipX={spriteFlipX}
         invincible={state.player.invincibleTimer > 0}
       />
