@@ -1,4 +1,5 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useEffect } from 'react';
+import { Asset } from 'expo-asset';
 import { View, StyleSheet } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Svg, {
@@ -111,6 +112,7 @@ function PlayerRNSprite({
     >
       <ExpoImage
         source={WALK_FRAMES[frameIndex]}
+        contentFit="fill"
         transition={null}
         style={{ width: FRAME_DISPLAY_W, height: FRAME_DISPLAY_H }}
       />
@@ -137,6 +139,7 @@ function PlayerGuySprite({
     >
       <ExpoImage
         source={GUY_FRAMES[frameIndex]}
+        contentFit="fill"
         transition={null}
         style={{ width: GUY_FRAME_DISPLAY_W, height: GUY_FRAME_DISPLAY_H }}
       />
@@ -163,6 +166,7 @@ function PlayerArmoredSprite({
     >
       <ExpoImage
         source={ARMORED_FRAMES[frameIndex]}
+        contentFit="fill"
         transition={null}
         style={{ width: ARMORED_FRAME_DISPLAY_W, height: ARMORED_FRAME_DISPLAY_H }}
       />
@@ -904,6 +908,10 @@ export default function GameCanvas({ state, screenW, screenH, characterId = 'kni
   const walkStartRef = useRef<number | null>(null);
   const lastMovingRef = useRef<number>(0);
   const now = Date.now();
+
+  useEffect(() => {
+    Asset.loadAsync([...GUY_FRAMES, ...ARMORED_FRAMES]).catch(() => {});
+  }, []);
 
   if (isMoving) {
     if (walkStartRef.current === null) walkStartRef.current = now;
