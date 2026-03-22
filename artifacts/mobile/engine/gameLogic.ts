@@ -40,6 +40,7 @@ export function initGame(): GameState {
     waveTimer: 45000,
     waveDuration: 45000,
     gameTime: 0,
+    walkTime: 0,
     score: 0,
     damageShake: 0,
     phase: 'playing',
@@ -252,6 +253,9 @@ export function tickGame(
   s.gameTime += dt;
   s.waveTimer = Math.max(0, s.waveTimer - dt);
   s.damageShake = Math.max(0, s.damageShake - dt * 0.025);
+
+  const joystickLen = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
+  s.walkTime = joystickLen > 0.1 ? s.walkTime + dt : 0;
 
   // --- Move Player ---
   const pSpeed = s.player.speed;

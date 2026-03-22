@@ -127,6 +127,7 @@ export interface GameState {
   waveTimer: number;
   waveDuration: number;
   gameTime: number;
+  walkTime: number;
   score: number;
   damageShake: number;
   phase: 'playing' | 'upgrade' | 'gameover' | 'title';

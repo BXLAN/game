@@ -425,10 +425,9 @@ function Flower({ x, y, s, col }: { x: number; y: number; s: number; col: string
 export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
-  const playerVel = state.player.vel;
-  const isMoving = Math.abs(playerVel.x) > 0.5 || Math.abs(playerVel.y) > 0.5;
+  const isMoving = state.walkTime > 0;
   // Precompute stable scalar props for the sprite — only changes at ~8fps or on direction change
-  const spriteFrameIndex = isMoving ? Math.floor((age / 125) % WALK_FRAMES.length) : 0;
+  const spriteFrameIndex = isMoving ? Math.floor((state.walkTime / 125) % WALK_FRAMES.length) : 0;
   // Sprite frames face LEFT; flip horizontally only when moving right.
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
