@@ -32,7 +32,7 @@ function getSpawnConfig(wave: number, waveType: WaveType = 'standard') {
   // Interval: faster for wave types with higher spawnRateMultiplier
   const interval = Math.round(Math.max(2800 - wave * 200, 1100) / cfg.spawnRateMultiplier);
   // Cap scaled by countMultiplier for wave type pacing
-  const cap = Math.round(40 * cfg.countMultiplier);
+  const cap = Math.min(Math.round(35 * cfg.countMultiplier), 52);
   return { count, interval, cap };
 }
 

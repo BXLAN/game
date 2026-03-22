@@ -523,7 +523,6 @@ function OrcSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; fl
 
 function WitchSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
   const bob = Math.sin(gameTime * 0.009) * 3.5;
-  const swirl = Math.sin(gameTime * 0.007) * radius * 0.06;
   const pulse = 0.7 + 0.3 * Math.sin(gameTime * 0.011);
   const hatCol = flash ? '#ffffff' : '#18082a';
   const robeCol = flash ? '#ddaaff' : '#5a188a';
@@ -533,46 +532,33 @@ function WitchSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; 
 
   return (
     <G x={x} y={y + bob}>
-      {/* Magic aura */}
-      <Circle cx={0} cy={0} r={radius * 1.25} fill={`rgba(180,80,255,${0.12 * pulse})`} />
-      {/* Floating shadow (small = elevated) */}
+      {/* Floating shadow */}
       <Ellipse cx={0} cy={radius * 1.15} rx={radius * 0.42} ry={radius * 0.11} fill="rgba(0,0,0,0.28)" />
       {/* Broomstick */}
       <Rect x={-radius * 0.85} y={radius * 0.52} width={radius * 1.7} height={radius * 0.1} fill="#7a5530" rx={3} />
-      <Path d={`M ${radius * 0.85} ${radius * 0.46} L ${radius * 1.12} ${radius * 0.3} M ${radius * 0.85} ${radius * 0.57} L ${radius * 1.14} ${radius * 0.66} M ${radius * 0.85} ${radius * 0.52} L ${radius * 1.16} ${radius * 0.5}`}
-        stroke="#bb8833" strokeWidth={radius * 0.07} strokeLinecap="round" />
       <Ellipse cx={radius * 0.92} cy={radius * 0.5} rx={radius * 0.17} ry={radius * 0.13} fill="#996622" opacity={0.85} />
       {/* Robe body */}
       <Ellipse cx={0} cy={radius * 0.18} rx={radius * 0.52} ry={radius * 0.65} fill={robeCol} />
-      {/* Robe folds */}
+      {/* Robe fold (single) */}
       <Path d={`M ${-radius * 0.32} ${-radius * 0.12} Q ${-radius * 0.46} ${radius * 0.32} ${-radius * 0.36} ${radius * 0.72}`}
-        fill="none" stroke="#380a60" strokeWidth={radius * 0.07} opacity={0.55} />
-      <Path d={`M ${radius * 0.12} ${-radius * 0.16} Q ${radius * 0.32} ${radius * 0.2} ${radius * 0.22} ${radius * 0.76}`}
         fill="none" stroke="#380a60" strokeWidth={radius * 0.07} opacity={0.55} />
       {/* Sleeves */}
       <Ellipse cx={-radius * 0.64} cy={radius * 0.06} rx={radius * 0.18} ry={radius * 0.36} fill={robeCol} />
       <Ellipse cx={radius * 0.64} cy={radius * 0.06} rx={radius * 0.18} ry={radius * 0.36} fill={robeCol} />
-      {/* Hands */}
-      <Circle cx={-radius * 0.64} cy={radius * 0.44} r={radius * 0.15} fill={skinCol} />
-      <Circle cx={radius * 0.64} cy={radius * 0.44} r={radius * 0.15} fill={skinCol} />
       {/* Staff (left) */}
       <Rect x={-radius * 0.7} y={-radius * 1.05} width={radius * 0.1} height={radius * 1.55} fill="#4a3010" rx={2} />
-      <Circle cx={-radius * 0.65} cy={-radius * 1.1} r={radius * 0.24} fill={glowCol} opacity={pulse} />
-      <Circle cx={-radius * 0.65} cy={-radius * 1.1} r={radius * 0.14} fill="#ffffff" opacity={0.9} />
-      <Circle cx={-radius * 0.65} cy={-radius * 1.1} r={radius * 0.07} fill={glowCol} opacity={pulse * 0.9} />
+      <Circle cx={-radius * 0.65} cy={-radius * 1.1} r={radius * 0.22} fill={glowCol} opacity={pulse} />
+      <Circle cx={-radius * 0.65} cy={-radius * 1.1} r={radius * 0.1} fill="#ffffff" opacity={0.9} />
       {/* Head */}
       <Ellipse cx={0} cy={-radius * 0.52} rx={radius * 0.48} ry={radius * 0.42} fill={skinCol} />
-      {/* Witchy long nose */}
+      {/* Nose */}
       <Path d={`M ${-radius * 0.06} ${-radius * 0.54} Q ${radius * 0.06} ${-radius * 0.37} ${radius * 0.2} ${-radius * 0.46}`}
-        fill="none" stroke={skinCol} strokeWidth={radius * 0.15} strokeLinecap="round" />
+        fill="none" stroke={skinCol} strokeWidth={radius * 0.15} />
       {/* Eyes */}
       <Ellipse cx={-radius * 0.18} cy={-radius * 0.58} rx={radius * 0.12} ry={radius * 0.1} fill="#0a000a" />
       <Ellipse cx={radius * 0.16} cy={-radius * 0.58} rx={radius * 0.12} ry={radius * 0.1} fill="#0a000a" />
       <Ellipse cx={-radius * 0.18} cy={-radius * 0.58} rx={radius * 0.07} ry={radius * 0.07} fill={glowCol} opacity={0.9} />
       <Ellipse cx={radius * 0.16} cy={-radius * 0.58} rx={radius * 0.07} ry={radius * 0.07} fill={glowCol} opacity={0.9} />
-      {/* Smile */}
-      <Path d={`M ${-radius * 0.16} ${-radius * 0.38} Q 0 ${-radius * 0.29} ${radius * 0.16} ${-radius * 0.38}`}
-        fill="none" stroke="#3a1050" strokeWidth={radius * 0.07} strokeLinecap="round" />
       {/* Pointy hat brim */}
       <Ellipse cx={0} cy={-radius * 0.8} rx={radius * 0.65} ry={radius * 0.14} fill={hatCol} />
       <Ellipse cx={0} cy={-radius * 0.8} rx={radius * 0.65} ry={radius * 0.07} fill={rimCol} opacity={0.6} />
@@ -580,67 +566,39 @@ function WitchSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; 
       <Path d={`M ${-radius * 0.4} ${-radius * 0.84} Q ${radius * 0.06} ${-radius * 0.88} ${radius * 0.04} ${-radius * 1.88} Q ${-radius * 0.02} ${-radius * 1.9} ${-radius * 0.4} ${-radius * 0.84} Z`} fill={hatCol} />
       {/* Hat band */}
       <Ellipse cx={-radius * 0.14} cy={-radius * 0.98} rx={radius * 0.28} ry={radius * 0.06} fill={rimCol} opacity={0.8} />
-      <Circle cx={-radius * 0.14} cy={-radius * 0.98} r={radius * 0.07} fill={glowCol} opacity={pulse} />
-      {/* Floating magic orbs */}
-      <Circle cx={radius * 0.68} cy={-radius * 0.24 + swirl} r={radius * 0.09} fill={glowCol} opacity={0.65 * pulse} />
-      <Circle cx={-radius * 0.72} cy={radius * 0.12 - swirl} r={radius * 0.07} fill={glowCol} opacity={0.5 * pulse} />
     </G>
   );
 }
 
 function SpiderSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
-  const skitter = Math.sin(gameTime * 0.028) * 1.5;
+  const skitter = Math.sin(gameTime * 0.028) * 1.2;
   const bodyCol = flash ? '#ffffff' : '#1a0828';
   const legCol = flash ? '#ccbbff' : '#2e1848';
   const eyeCol = flash ? '#ffffff' : '#ff1a00';
   const abdCol = flash ? '#ddddff' : '#0e0418';
   const markCol = flash ? '#ffeeaa' : '#8833ff';
-  const lw1 = Math.sin(gameTime * 0.032) * radius * 0.14;
-  const lw2 = Math.sin(gameTime * 0.032 + Math.PI) * radius * 0.14;
 
   return (
     <G x={x} y={y + skitter * 0.4}>
       {/* Shadow */}
-      <Ellipse cx={0} cy={radius * 0.82} rx={radius * 0.68} ry={radius * 0.18} fill="rgba(0,0,0,0.4)" />
-      {/* Back legs left */}
-      <Line x1={-radius * 0.24} y1={radius * 0.42} x2={-radius * 0.88} y2={radius * 0.72 + lw1} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={-radius * 0.88} y1={radius * 0.72 + lw1} x2={-radius * 1.2} y2={radius * 1.0 + lw1} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      <Line x1={-radius * 0.26} y1={radius * 0.2} x2={-radius * 1.0} y2={radius * 0.42 + lw2} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={-radius * 1.0} y1={radius * 0.42 + lw2} x2={-radius * 1.38} y2={radius * 0.65 + lw2} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      {/* Front legs left */}
-      <Line x1={-radius * 0.26} y1={-radius * 0.0} x2={-radius * 1.0} y2={-radius * 0.14 + lw1} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={-radius * 1.0} y1={-radius * 0.14 + lw1} x2={-radius * 1.42} y2={radius * 0.12 + lw1} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      <Line x1={-radius * 0.24} y1={-radius * 0.18} x2={-radius * 0.92} y2={-radius * 0.52 + lw2} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={-radius * 0.92} y1={-radius * 0.52 + lw2} x2={-radius * 1.32} y2={-radius * 0.3 + lw2} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      {/* Back legs right */}
-      <Line x1={radius * 0.24} y1={radius * 0.42} x2={radius * 0.88} y2={radius * 0.72 + lw2} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={radius * 0.88} y1={radius * 0.72 + lw2} x2={radius * 1.2} y2={radius * 1.0 + lw2} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      <Line x1={radius * 0.26} y1={radius * 0.2} x2={radius * 1.0} y2={radius * 0.42 + lw1} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={radius * 1.0} y1={radius * 0.42 + lw1} x2={radius * 1.38} y2={radius * 0.65 + lw1} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      {/* Front legs right */}
-      <Line x1={radius * 0.26} y1={-radius * 0.0} x2={radius * 1.0} y2={-radius * 0.14 + lw2} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={radius * 1.0} y1={-radius * 0.14 + lw2} x2={radius * 1.42} y2={radius * 0.12 + lw2} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      <Line x1={radius * 0.24} y1={-radius * 0.18} x2={radius * 0.92} y2={-radius * 0.52 + lw1} stroke={legCol} strokeWidth={radius * 0.1} strokeLinecap="round" />
-      <Line x1={radius * 0.92} y1={-radius * 0.52 + lw1} x2={radius * 1.32} y2={-radius * 0.3 + lw1} stroke={legCol} strokeWidth={radius * 0.07} strokeLinecap="round" />
-      {/* Abdomen (rear teardrop) */}
+      <Ellipse cx={0} cy={radius * 0.82} rx={radius * 0.68} ry={radius * 0.16} fill="rgba(0,0,0,0.35)" />
+      {/* 8 legs — single segments, no strokeLinecap for performance */}
+      <Line x1={0} y1={radius * 0.2} x2={-radius * 1.28} y2={radius * 0.95} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={radius * 0.1} x2={-radius * 1.42} y2={radius * 0.5} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={-radius * 0.05} x2={-radius * 1.4} y2={-radius * 0.18} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={-radius * 0.15} x2={-radius * 1.15} y2={-radius * 0.65} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={radius * 0.2} x2={radius * 1.28} y2={radius * 0.95} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={radius * 0.1} x2={radius * 1.42} y2={radius * 0.5} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={-radius * 0.05} x2={radius * 1.4} y2={-radius * 0.18} stroke={legCol} strokeWidth={radius * 0.09} />
+      <Line x1={0} y1={-radius * 0.15} x2={radius * 1.15} y2={-radius * 0.65} stroke={legCol} strokeWidth={radius * 0.09} />
+      {/* Abdomen */}
       <Ellipse cx={0} cy={radius * 0.46} rx={radius * 0.46} ry={radius * 0.5} fill={abdCol} />
-      <Ellipse cx={0} cy={radius * 0.3} rx={radius * 0.2} ry={radius * 0.14} fill={markCol} opacity={0.7} />
-      <Ellipse cx={0} cy={radius * 0.56} rx={radius * 0.16} ry={radius * 0.11} fill={markCol} opacity={0.5} />
-      {/* Cephalothorax (head+body) */}
+      <Ellipse cx={0} cy={radius * 0.38} rx={radius * 0.18} ry={radius * 0.12} fill={markCol} opacity={0.65} />
+      {/* Cephalothorax */}
       <Ellipse cx={0} cy={-radius * 0.1} rx={radius * 0.37} ry={radius * 0.38} fill={bodyCol} />
-      {/* 4 red eyes in cluster */}
-      <Circle cx={-radius * 0.18} cy={-radius * 0.25} r={radius * 0.1} fill={eyeCol} opacity={0.95} />
-      <Circle cx={radius * 0.18} cy={-radius * 0.25} r={radius * 0.1} fill={eyeCol} opacity={0.95} />
-      <Circle cx={-radius * 0.07} cy={-radius * 0.33} r={radius * 0.07} fill={eyeCol} opacity={0.9} />
-      <Circle cx={radius * 0.07} cy={-radius * 0.33} r={radius * 0.07} fill={eyeCol} opacity={0.9} />
-      {/* Eye gleam */}
-      <Circle cx={-radius * 0.16} cy={-radius * 0.27} r={radius * 0.04} fill="#ffffff" opacity={0.8} />
-      <Circle cx={radius * 0.2} cy={-radius * 0.27} r={radius * 0.04} fill="#ffffff" opacity={0.8} />
-      {/* Chelicerae (fangs) */}
-      <Path d={`M ${-radius * 0.1} ${radius * 0.0} L ${-radius * 0.18} ${radius * 0.16} L ${-radius * 0.05} ${radius * 0.0} Z`} fill="#3a1050" />
-      <Path d={`M ${radius * 0.05} ${radius * 0.0} L ${radius * 0.1} ${radius * 0.16} L ${radius * 0.2} ${radius * 0.0} Z`} fill="#3a1050" />
-      {/* Web thread */}
-      <Line x1={0} y1={-radius * 0.48} x2={0} y2={-radius * 1.15} stroke="#bbbbbb" strokeWidth={radius * 0.03} opacity={0.4} />
+      {/* 2 red eyes */}
+      <Circle cx={-radius * 0.16} cy={-radius * 0.24} r={radius * 0.1} fill={eyeCol} opacity={0.95} />
+      <Circle cx={radius * 0.16} cy={-radius * 0.24} r={radius * 0.1} fill={eyeCol} opacity={0.95} />
     </G>
   );
 }
