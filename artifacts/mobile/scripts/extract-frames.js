@@ -1,3 +1,23 @@
+/**
+ * extract-frames.js  —  splits player_sheet.jpeg into individual walk-cycle PNGs.
+ *
+ * WHY NON-UNIFORM SOURCE BOUNDS:
+ *   The raw JPEG (1260×691) was sourced from a screen photo and contains a large
+ *   black outer border: ~178px on the left, ~179px on the right, ~6px on the top.
+ *   A naive equal-column split (210px per cell) places frame 0 almost entirely
+ *   inside the black border, producing the "black rectangle" bug in the game.
+ *
+ *   Pixel-scanning for the first/last green pixel revealed the actual content area:
+ *     X: 178..1081  (904 px, 6 cols × 150 px each)
+ *     Y:   6..690   (685 px, 2 rows × 342 px each)
+ *
+ *   This script crops using those corrected bounds, so each output PNG contains
+ *   exactly one character pose on a green chroma-key background (150×342 px).
+ *
+ * REGENERATING:
+ *   pnpm --filter @workspace/mobile extract:frames
+ *   (requires jimp installed at workspace root: `pnpm add -w -D jimp`)
+ */
 const path = require('path');
 const Jimp = require('jimp').Jimp;
 const fs = require('fs');
@@ -7,10 +27,7 @@ const OUT_DIR = path.join(__dirname, '../assets/frames');
 
 const COLS = 6;
 
-// Pixel-scan revealed the actual green content bounds in the 1260x691 sheet:
-//   X: 178..1081  (904px wide)  → 6 cells × ~150px each
-//   Y:   6..690   (685px tall)  → 2 rows × ~342px each
-// Row 0 (top) = walk cycle used for game animation.
+// Corrected content region (pixel-scanned; NOT the full 1260px / 6 = 210px naive split)
 const CONTENT_X = 178;
 const CONTENT_Y = 6;
 const CONTENT_W = 904;   // 1081 - 178 + 1
