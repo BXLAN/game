@@ -10,9 +10,9 @@ import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GameState, Vec2, UpgradeOption } from '../../types/game';
+import { GameState, Vec2, UpgradeOption, WaveType } from '../../types/game';
 import {
-  initGame, tickGame, spawnEnemies, spawnBoss, applyUpgrade,
+  initGame, tickGame, spawnEnemies, spawnBoss, applyUpgrade, WAVE_TYPE_CONFIGS,
 } from '../../engine/gameLogic';
 import GameCanvas from '../../components/GameCanvas';
 import HUD from '../../components/HUD';
@@ -25,10 +25,15 @@ import GameOverScreen from '../../components/GameOverScreen';
 import { usePlayerProfile, computeEquippedBuffs } from '../../hooks/usePlayerProfile';
 import { ITEMS_CATALOG } from '../../data/items';
 
-function getSpawnConfig(wave: number) {
+function getSpawnConfig(wave: number, waveType: WaveType = 'standard') {
+  const cfg = WAVE_TYPE_CONFIGS[waveType];
+  // Base count passed to spawnEnemies — spawnEnemies applies countMultiplier internally
   const count = Math.min(3 + wave, 14);
-  const interval = Math.max(2800 - wave * 200, 1100);
-  return { count, interval };
+  // Interval: faster for wave types with higher spawnRateMultiplier
+  const interval = Math.round(Math.max(2800 - wave * 200, 1100) / cfg.spawnRateMultiplier);
+  // Cap scaled by countMultiplier for wave type pacing
+  const cap = Math.round(80 * cfg.countMultiplier);
+  return { count, interval, cap };
 }
 
 export default function GameScreen() {
@@ -39,7 +44,9 @@ export default function GameScreen() {
   }));
   const [showWaveBanner, setShowWaveBanner] = useState(false);
   const [waveBannerWave, setWaveBannerWave] = useState(1);
+  const [waveBannerType, setWaveBannerType] = useState<WaveType>('standard');
   const [showBossBanner, setShowBossBanner] = useState(false);
+  const [showBossWaveType, setShowBossWaveType] = useState<WaveType>('standard');
   const [lastGoldEarned, setLastGoldEarned] = useState(0);
 
   const { profile, settings, loaded, equipItem, unequipItem, spendGold, recordRunResult, saveSettings } = usePlayerProfile();
@@ -82,9 +89,11 @@ export default function GameScreen() {
       lastBannerWaveRef.current = gameState.wave;
       setWaveBannerWave(gameState.wave);
       setShowWaveBanner(true);
+      setWaveBannerType(gameState.waveType);
     }
     if (prev === 'playing' && gameState.phase === 'boss') {
       setShowBossBanner(true);
+      setShowBossWaveType(gameState.waveType);
     }
     prevPhaseRef.current = gameState.phase;
   }, [gameState.phase, gameState.wave]);
@@ -121,34 +130,39 @@ export default function GameScreen() {
     spawnIntervalRef.current = null;
   }, []);
 
-  const startSpawning = useCallback((wave: number) => {
+  const startSpawning = useCallback((wave: number, waveType: WaveType = 'standard') => {
     if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
-    const cfg = getSpawnConfig(wave);
+    const cfg = getSpawnConfig(wave, waveType);
 
     setGameState(prev => spawnEnemies(prev, cfg.count + 2));
 
     spawnIntervalRef.current = setInterval(() => {
       const cur = gameStateRef.current;
       if (cur.phase !== 'playing' || cur.paused) return;
-      if (cur.enemies.length < 80) {
+      const { count, cap } = getSpawnConfig(cur.wave, cur.waveType);
+      if (cur.enemies.length < cap) {
         setGameState(prev => {
           if (prev.phase !== 'playing') return prev;
-          return spawnEnemies(prev, getSpawnConfig(prev.wave).count);
+          return spawnEnemies(prev, count);
         });
       }
     }, cfg.interval);
   }, []);
 
-  const startBossPhaseSpawning = useCallback((wave: number) => {
+  const startBossPhaseSpawning = useCallback((wave: number, waveType: WaveType = 'standard') => {
     if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
-    const reducedCount = Math.max(1, Math.floor(getSpawnConfig(wave).count * 0.4));
-    const reducedInterval = Math.max(3500, getSpawnConfig(wave).interval * 1.8);
+    const baseCfg = getSpawnConfig(wave, waveType);
+    // Raw reduced count — spawnEnemies applies countMultiplier internally
+    const reducedCount = Math.max(1, Math.floor(baseCfg.count * 0.4));
+    const reducedInterval = Math.max(3500, baseCfg.interval * 1.8);
+    // Boss-phase cap is flat 20, scaled by countMultiplier for wave pacing
+    const bossCap = Math.round(20 * WAVE_TYPE_CONFIGS[waveType].countMultiplier);
 
     spawnIntervalRef.current = setInterval(() => {
       const cur = gameStateRef.current;
       if (cur.phase !== 'boss' || cur.paused) return;
       const regularEnemyCount = cur.enemies.filter(e => !e.isBoss).length;
-      if (regularEnemyCount < 20) {
+      if (regularEnemyCount < bossCap) {
         setGameState(prev => {
           if (prev.phase !== 'boss') return prev;
           return spawnEnemies(prev, reducedCount);
@@ -188,7 +202,7 @@ export default function GameScreen() {
     });
 
     if (bossPhaseStarted) {
-      startBossPhaseSpawning(bossWave);
+      startBossPhaseSpawning(bossWave, gameStateRef.current.waveType);
     }
 
     if (isRunningRef.current) {
@@ -222,7 +236,7 @@ export default function GameScreen() {
     setGameState(prev => {
       const next = applyUpgrade(prev, choice);
       if (next.wave !== prev.wave) {
-        setTimeout(() => startSpawning(next.wave), 100);
+        setTimeout(() => startSpawning(next.wave, next.waveType), 100);
       }
       return next;
     });
@@ -340,12 +354,14 @@ export default function GameScreen() {
 
       <WaveBanner
         wave={waveBannerWave}
+        waveType={waveBannerType}
         visible={showWaveBanner}
         onDone={() => setShowWaveBanner(false)}
       />
 
       <BossBanner
         visible={showBossBanner}
+        waveType={showBossWaveType}
         onDone={() => setShowBossBanner(false)}
       />
 

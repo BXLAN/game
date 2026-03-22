@@ -3,7 +3,21 @@ export type Vec2 = { x: number; y: number };
 export type WeaponType = 'chakram' | 'boomerang' | 'withdraw' | 'fireball' | 'lightning';
 export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy' | 'Passive';
 export type PassiveType = 'speed' | 'hpRegen' | 'armor' | 'magnet';
-export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss';
+export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss' | 'shaman' | 'exploder';
+
+export type WaveType = 'standard' | 'goblin_horde' | 'undead_rising' | 'demon_raid' | 'swarm';
+
+export interface WaveTypeConfig {
+  id: WaveType;
+  displayName: string;
+  color: string;
+  spawnWeights: Partial<Record<EnemyType, number>>;
+  spawnRateMultiplier: number;
+  countMultiplier: number;
+  bossName: string;
+  bossColor: string;
+  bossAbility: 'shockwave' | 'summon_skeletons' | 'aoe_stomp' | 'charge_volley' | 'swarm_call';
+}
 
 export interface Weapon {
   id: WeaponType;
@@ -67,15 +81,32 @@ export interface Enemy {
   slamState?: 'idle' | 'telegraph' | 'firing';
   slamTimer?: number;
   telegraphColor?: string;
+  bossVariant?: WaveType;
+  bossExtraAbilityCooldown?: number;
+  bossExtraAbilityState?: 'idle' | 'active';
+  bossExtraAbilityTimer?: number;
+
+  // Ability system
+  abilityTimer?: number;
+  abilityState?: string;
+  abilityData?: Record<string, number | boolean | string>;
+  speedMultiplier?: number;
+  speedMultiplierTimer?: number;
+  reanimated?: boolean;
+  reanimateFlashTimer?: number;
+  healPulseRippleTimer?: number;
+  explosionTriggered?: boolean;
+  healPulseJustFired?: boolean;
 }
 
 export interface GroundEffect {
   id: string;
   pos: Vec2;
-  type: 'scorch';
+  type: 'scorch' | 'explosion' | 'heal_ripple' | 'shockwave' | 'stomp';
   life: number;
   maxLife: number;
   size: number;
+  color?: string;
 }
 
 export interface BossOrb {
@@ -86,6 +117,7 @@ export interface BossOrb {
   life: number;
   maxLife: number;
   hit: boolean;
+  radius?: number;
 }
 
 export interface DamageNumber {
@@ -106,6 +138,14 @@ export interface Particle {
   size: number;
   life: number;
   maxLife: number;
+}
+
+export interface XpGem {
+  id: string;
+  pos: Vec2;
+  vel: Vec2;
+  value: number;
+  age: number;
 }
 
 export interface GameState {
@@ -145,6 +185,7 @@ export interface GameState {
   phase: 'playing' | 'boss' | 'upgrade' | 'gameover' | 'title' | 'home';
   upgradeChoices: UpgradeOption[];
   paused: boolean;
+  waveType: WaveType;
 }
 
 export interface UpgradeChoice {

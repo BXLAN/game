@@ -7,7 +7,7 @@ import Svg, {
 } from 'react-native-svg';
 
 import { GameState, Vec2, EnemyType } from '../types/game';
-import { WORLD_W, WORLD_H } from '../engine/gameLogic';
+import { WORLD_W, WORLD_H, WAVE_TYPE_CONFIGS } from '../engine/gameLogic';
 
 const MAP_BG = require('../assets/map_background.jpg');
 
@@ -199,7 +199,7 @@ function DemonSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; 
   );
 }
 
-function BossSprite({ x, y, flash, radius, gameTime, charging }: { x: number; y: number; flash: boolean; radius: number; gameTime: number; charging?: boolean }) {
+function BossSprite({ x, y, flash, radius, gameTime, charging, tintColor }: { x: number; y: number; flash: boolean; radius: number; gameTime: number; charging?: boolean; tintColor?: string }) {
   const pulse = 0.96 + 0.04 * Math.sin(gameTime * 0.005);
   const bob = Math.sin(gameTime * 0.004) * 5;
   const wingFlap = Math.sin(gameTime * 0.012) * 18;
@@ -207,16 +207,18 @@ function BossSprite({ x, y, flash, radius, gameTime, charging }: { x: number; y:
   const runeGlow = 0.6 + 0.4 * Math.sin(gameTime * 0.008);
 
   const r = radius;
+  // Tint: blend variant color into boss's default dark theme
+  const baseTint = tintColor ?? '#1a0033';
 
   // Color palette
-  const bodyCol = flash ? '#ffffff' : '#1a0033';
+  const bodyCol = flash ? '#ffffff' : baseTint;
   const armorCol = flash ? '#ffeeaa' : '#2a1a4a';
   const armorHighlight = flash ? '#ffffff' : '#4a2a7a';
   const crownCol = flash ? '#ffffff' : '#cc9900';
   const crownGlow = flash ? '#ffffff' : '#ffdd44';
   const runeCol = flash ? '#ffffff' : `rgba(180,60,255,${runeGlow})`;
   const eyeGlow = flash ? '#ffffff' : '#ff3300';
-  const auraCol = flash ? 'rgba(255,220,255,0.18)' : 'rgba(120,0,200,0.18)';
+  const auraCol = flash ? 'rgba(255,220,255,0.18)' : `rgba(120,0,200,0.18)`;
   const auraCol2 = flash ? 'rgba(255,200,255,0.10)' : 'rgba(80,0,160,0.12)';
   const wingCol = flash ? '#ffccff' : '#0d001a';
   const wingVein = flash ? '#ffffff' : '#6600aa';
@@ -358,20 +360,84 @@ function BossSprite({ x, y, flash, radius, gameTime, charging }: { x: number; y:
   );
 }
 
+function ShamanSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
+  const bob = Math.sin(gameTime * 0.008) * 2;
+  const pulse = 0.7 + 0.3 * Math.sin(gameTime * 0.012);
+  const bodyCol = flash ? '#ffffff' : '#882acc';
+  const darkCol = flash ? '#ddaaff' : '#551188';
+  const glowCol = flash ? '#ffffff' : '#dd88ff';
+
+  return (
+    <G x={x} y={y + bob}>
+      {/* Aura glow */}
+      <Circle cx={0} cy={0} r={radius * 1.3} fill={`rgba(170,68,255,${0.15 * pulse})`} />
+      <Ellipse cx={0} cy={radius * 0.7} rx={radius * 0.65} ry={radius * 0.2} fill="rgba(0,0,0,0.4)" />
+      <Ellipse cx={0} cy={0} rx={radius * 0.55} ry={radius * 0.65} fill={bodyCol} />
+      <Ellipse cx={0} cy={radius * 0.15} rx={radius * 0.35} ry={radius * 0.4} fill={darkCol} opacity={0.7} />
+      {/* Staff */}
+      <Rect x={radius * 0.5} y={-radius * 1.1} width={radius * 0.12} height={radius * 1.6} fill="#7a4a2a" rx={2} />
+      <Circle cx={radius * 0.56} cy={-radius * 1.15} r={radius * 0.22} fill={glowCol} opacity={pulse} />
+      <Circle cx={radius * 0.56} cy={-radius * 1.15} r={radius * 0.12} fill="#ffffff" opacity={0.9} />
+      {/* Head */}
+      <Ellipse cx={0} cy={-radius * 0.55} rx={radius * 0.48} ry={radius * 0.42} fill={bodyCol} />
+      {/* Hood */}
+      <Path d={`M ${-radius * 0.55} ${-radius * 0.5} Q 0 ${-radius * 1.2} ${radius * 0.55} ${-radius * 0.5} Z`} fill={darkCol} opacity={0.85} />
+      {/* Eyes */}
+      <Ellipse cx={-radius * 0.18} cy={-radius * 0.58} rx={radius * 0.1} ry={radius * 0.11} fill={glowCol} opacity={0.95} />
+      <Ellipse cx={radius * 0.18} cy={-radius * 0.58} rx={radius * 0.1} ry={radius * 0.11} fill={glowCol} opacity={0.95} />
+      {/* Rune marks */}
+      <Path d={`M ${-radius * 0.2} ${-radius * 0.05} L 0 ${-radius * 0.25} L ${radius * 0.2} ${-radius * 0.05} Z`} fill={glowCol} opacity={0.5 * pulse} />
+    </G>
+  );
+}
+
+function ExploderSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
+  const bob = Math.sin(gameTime * 0.011) * 2;
+  const pulse = 0.8 + 0.2 * Math.sin(gameTime * 0.02);
+  const boneCol = flash ? '#ffffff' : '#cc8844';
+  const glowCol = flash ? '#ffdd88' : '#ff6600';
+  const eyeGlow = flash ? '#ffffff' : '#ff8800';
+
+  return (
+    <G x={x} y={y + bob}>
+      <Ellipse cx={0} cy={radius * 0.75} rx={radius * 0.6} ry={radius * 0.18} fill="rgba(0,0,0,0.4)" />
+      {/* Orange-tinted body, chunky */}
+      <Rect x={-radius * 0.38} y={radius * 0.1} width={radius * 0.76} height={radius * 0.45} fill={boneCol} rx={3} />
+      <Rect x={-radius * 0.35} y={radius * 0.45} width={radius * 0.18} height={radius * 0.38} fill={boneCol} rx={2} />
+      <Rect x={radius * 0.17} y={radius * 0.45} width={radius * 0.18} height={radius * 0.38} fill={boneCol} rx={2} />
+      <Rect x={-radius * 0.42} y={-radius * 0.4} width={radius * 0.84} height={radius * 0.55} fill={boneCol} rx={3} />
+      {/* Orange glow crack */}
+      <Circle cx={0} cy={radius * 0.2} r={radius * 0.3 * pulse} fill={glowCol} opacity={0.4 * pulse} />
+      <Path d={`M 0 ${-radius * 0.4} L ${-radius * 0.15} ${radius * 0.1} L 0 ${radius * 0.0} L ${radius * 0.12} ${radius * 0.3} L 0 ${radius * 0.2}`} fill={glowCol} opacity={0.65} strokeWidth={1} />
+      {/* Head */}
+      <Ellipse cx={0} cy={-radius * 0.72} rx={radius * 0.4} ry={radius * 0.38} fill={boneCol} />
+      <Ellipse cx={-radius * 0.18} cy={-radius * 0.76} rx={radius * 0.12} ry={radius * 0.13} fill="#111" />
+      <Ellipse cx={radius * 0.18} cy={-radius * 0.76} rx={radius * 0.12} ry={radius * 0.13} fill="#111" />
+      <Ellipse cx={-radius * 0.18} cy={-radius * 0.76} rx={radius * 0.07} ry={radius * 0.08} fill={eyeGlow} opacity={0.9 * pulse} />
+      <Ellipse cx={radius * 0.18} cy={-radius * 0.76} rx={radius * 0.07} ry={radius * 0.08} fill={eyeGlow} opacity={0.9 * pulse} />
+    </G>
+  );
+}
+
 function EnemySprite({
-  x, y, hp, maxHp, type, flash, radius, gameTime, charging,
+  x, y, hp, maxHp, type, flash, radius, gameTime, charging, speedBoosted, dashing, bossColor,
 }: {
   x: number; y: number; hp: number; maxHp: number;
   type: string; flash: boolean; radius: number; gameTime: number; charging?: boolean;
+  speedBoosted?: boolean; dashing?: boolean; bossColor?: string;
 }) {
   const hpR = hp / maxHp;
 
   const sprite = type === 'skeleton'
     ? <SkeletonSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
     : type === 'demon'
-    ? <DemonSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
+    ? <DemonSprite x={0} y={0} flash={flash || !!dashing} radius={radius} gameTime={gameTime} />
     : type === 'boss'
-    ? <BossSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} charging={charging} />
+    ? <BossSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} charging={charging} tintColor={bossColor} />
+    : type === 'shaman'
+    ? <ShamanSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
+    : type === 'exploder'
+    ? <ExploderSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
     : <GoblinSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />;
 
   return (
@@ -554,19 +620,64 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           preserveAspectRatio="none"
         />
 
-        {/* GROUND EFFECTS (scorch marks) */}
+        {/* GROUND EFFECTS */}
         {state.groundEffects.map(ge => {
           const sc = worldToScreen(ge.pos, camera, screenW, screenH);
           const alpha = ge.life / ge.maxLife;
-          return (
-            <Ellipse
-              key={ge.id}
-              cx={sc.x} cy={sc.y}
-              rx={ge.size * 0.9} ry={ge.size * 0.45}
-              fill="#1a0a00"
-              opacity={alpha * 0.55}
-            />
-          );
+          if (ge.type === 'scorch') {
+            return (
+              <Ellipse
+                key={ge.id}
+                cx={sc.x} cy={sc.y}
+                rx={ge.size * 0.9} ry={ge.size * 0.45}
+                fill="#1a0a00"
+                opacity={alpha * 0.55}
+              />
+            );
+          }
+          if (ge.type === 'explosion') {
+            const expandR = ge.size * (1 - alpha * 0.3);
+            return (
+              <G key={ge.id}>
+                <Circle cx={sc.x} cy={sc.y} r={expandR} fill={ge.color ?? '#ff6600'} opacity={alpha * 0.55} />
+                <Circle cx={sc.x} cy={sc.y} r={expandR * 0.55} fill="#ffcc00" opacity={alpha * 0.65} />
+                <Circle cx={sc.x} cy={sc.y} r={expandR * 0.25} fill="#ffffff" opacity={alpha * 0.9} />
+              </G>
+            );
+          }
+          if (ge.type === 'heal_ripple') {
+            const expandR = ge.size * (1.5 - alpha * 0.5);
+            return (
+              <Circle
+                key={ge.id}
+                cx={sc.x} cy={sc.y}
+                r={expandR}
+                fill="none"
+                stroke={ge.color ?? '#aa44ff'}
+                strokeWidth={3}
+                opacity={alpha * 0.7}
+              />
+            );
+          }
+          if (ge.type === 'shockwave') {
+            const expandR = ge.size * (2 - alpha);
+            return (
+              <G key={ge.id}>
+                <Circle cx={sc.x} cy={sc.y} r={expandR} fill="none" stroke={ge.color ?? '#44bb22'} strokeWidth={4} opacity={alpha * 0.6} />
+                <Circle cx={sc.x} cy={sc.y} r={expandR * 0.7} fill="none" stroke={ge.color ?? '#44bb22'} strokeWidth={2} opacity={alpha * 0.35} />
+              </G>
+            );
+          }
+          if (ge.type === 'stomp') {
+            const expandR = ge.size * (1.5 - alpha * 0.5);
+            return (
+              <G key={ge.id}>
+                <Circle cx={sc.x} cy={sc.y} r={expandR} fill={ge.color ?? '#ff4400'} opacity={alpha * 0.3} />
+                <Circle cx={sc.x} cy={sc.y} r={expandR} fill="none" stroke={ge.color ?? '#ff4400'} strokeWidth={5} opacity={alpha * 0.55} />
+              </G>
+            );
+          }
+          return null;
         })}
 
         {/* XP GEMS */}
@@ -626,6 +737,13 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
           const isTelegraphing = enemy.isBoss && enemy.telegraphColor != null;
           const isCharging = enemy.isBoss && enemy.chargeState === 'charging';
+          const isDemonWindup = enemy.type === 'demon' && enemy.abilityState === 'windup';
+          const isDemonDashing = enemy.type === 'demon' && enemy.abilityState === 'dash';
+          const isSpeedBoosted = (enemy.type === 'goblin') && (enemy.speedMultiplier ?? 1) > 1;
+          const isReanimating = (enemy.reanimateFlashTimer ?? 0) > 0;
+          const bossColor = enemy.isBoss && enemy.bossVariant
+            ? WAVE_TYPE_CONFIGS[enemy.bossVariant].bossColor
+            : undefined;
           return (
             <G key={enemy.id}>
               {isTelegraphing && (
@@ -646,13 +764,56 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
                   opacity={0.22}
                 />
               )}
+              {isDemonWindup && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.5}
+                  fill="rgba(255,40,0,0.25)"
+                  stroke="#ff4400"
+                  strokeWidth={2.5}
+                  opacity={0.8}
+                />
+              )}
+              {isDemonDashing && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.7}
+                  fill="rgba(255,100,0,0.30)"
+                  stroke="#ffaa00"
+                  strokeWidth={3}
+                  opacity={0.85}
+                />
+              )}
+              {isSpeedBoosted && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.4}
+                  fill="rgba(200,255,100,0.18)"
+                  stroke="#aaff44"
+                  strokeWidth={2}
+                  opacity={0.7}
+                />
+              )}
+              {isReanimating && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.6}
+                  fill="rgba(255,255,255,0.35)"
+                  stroke="#ffffff"
+                  strokeWidth={3}
+                  opacity={0.85}
+                />
+              )}
               <EnemySprite
                 x={sc.x} y={sc.y}
                 hp={enemy.hp} maxHp={enemy.maxHp}
                 type={enemy.type}
-                flash={enemy.flashTimer > 0 || isCharging}
+                flash={enemy.flashTimer > 0 || isCharging || isReanimating}
                 radius={enemy.radius}
                 gameTime={age}
+                speedBoosted={isSpeedBoosted}
+                dashing={isDemonDashing}
+                bossColor={bossColor}
               />
             </G>
           );
@@ -664,9 +825,9 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           const alpha = Math.min(1, bo.life / 400);
           return (
             <G key={bo.id}>
-              <Circle cx={sc.x} cy={sc.y} r={bo.radius + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
-              <Circle cx={sc.x} cy={sc.y} r={bo.radius} fill={`rgba(255,40,220,${alpha})`} />
-              <Circle cx={sc.x} cy={sc.y} r={bo.radius * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={(bo.radius ?? 8) + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius ?? 8} fill={`rgba(255,40,220,${alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={(bo.radius ?? 8) * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
             </G>
           );
         })}

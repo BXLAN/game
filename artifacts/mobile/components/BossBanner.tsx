@@ -1,16 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
+import { WaveType } from '../types/game';
+import { WAVE_TYPE_CONFIGS } from '../engine/gameLogic';
 
 interface Props {
   visible: boolean;
+  waveType?: WaveType;
   onDone: () => void;
 }
 
-export default function BossBanner({ visible, onDone }: Props) {
+export default function BossBanner({ visible, waveType = 'standard', onDone }: Props) {
   const slideY = useRef(new Animated.Value(-140)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.6)).current;
   const glowAnim = useRef(new Animated.Value(0)).current;
+
+  const cfg = WAVE_TYPE_CONFIGS[waveType];
 
   useEffect(() => {
     if (!visible) return;
@@ -61,7 +66,7 @@ export default function BossBanner({ visible, onDone }: Props) {
         }),
       ]),
     ]).start(() => onDone());
-  }, [visible]);
+  }, [visible, waveType]);
 
   if (!visible) return null;
 
@@ -84,7 +89,7 @@ export default function BossBanner({ visible, onDone }: Props) {
       <Animated.View style={[styles.inner, { borderColor }]}>
         <Text style={styles.warningIcon}>⚠</Text>
         <Text style={styles.bossLabel}>BOSS</Text>
-        <Text style={styles.bossTitle}>INCOMING</Text>
+        <Text style={[styles.bossName, { color: cfg.color }]}>{cfg.bossName.toUpperCase()}</Text>
         <View style={styles.divider} />
         <Text style={styles.subtitle}>PREPARE YOURSELF</Text>
       </Animated.View>
@@ -127,11 +132,10 @@ const styles = StyleSheet.create({
     letterSpacing: 6,
     marginBottom: 0,
   },
-  bossTitle: {
-    color: '#ffd700',
-    fontSize: 48,
+  bossName: {
+    fontSize: 36,
     fontFamily: 'Inter_700Bold',
-    lineHeight: 54,
+    lineHeight: 42,
   },
   divider: {
     width: 50,

@@ -1,6 +1,7 @@
 import {
   GameState, Vec2, Enemy, Projectile, DamageNumber, Particle,
   Weapon, EnemyType, XpGem, GroundEffect, BossOrb, UpgradeOption, PassiveUpgrade, PassiveType,
+  WaveType, WaveTypeConfig,
 } from '../types/game';
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 import { StatBuffs } from '../data/items';
@@ -9,6 +10,148 @@ const WORLD_W = 1600;
 const WORLD_H = 900;
 
 export { WORLD_W, WORLD_H };
+
+// ─── Wave Type Definitions ────────────────────────────────────────────────────
+
+export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
+  standard: {
+    id: 'standard',
+    displayName: 'Standard',
+    color: '#aaaacc',
+    spawnWeights: { goblin: 0.45, skeleton: 0.35, demon: 0.20 },
+    spawnRateMultiplier: 1.0,
+    countMultiplier: 1.0,
+    bossName: 'Dark Overlord',
+    bossColor: '#1a0033',
+    bossAbility: 'charge_volley',
+  },
+  goblin_horde: {
+    id: 'goblin_horde',
+    displayName: 'Goblin Horde',
+    color: '#44bb22',
+    spawnWeights: { goblin: 0.65, shaman: 0.35 },
+    spawnRateMultiplier: 1.3,
+    countMultiplier: 1.4,
+    bossName: 'Goblin King',
+    bossColor: '#227700',
+    bossAbility: 'shockwave',
+  },
+  undead_rising: {
+    id: 'undead_rising',
+    displayName: 'Undead Rising',
+    color: '#44ffaa',
+    spawnWeights: { skeleton: 0.60, exploder: 0.40 },
+    spawnRateMultiplier: 1.1,
+    countMultiplier: 1.2,
+    bossName: 'Bone Lord',
+    bossColor: '#aaaacc',
+    bossAbility: 'summon_skeletons',
+  },
+  demon_raid: {
+    id: 'demon_raid',
+    displayName: 'Demon Raid',
+    color: '#ff4400',
+    spawnWeights: { demon: 0.70, goblin: 0.30 },
+    spawnRateMultiplier: 0.85,
+    countMultiplier: 0.85,
+    bossName: 'Demon Lord',
+    bossColor: '#880022',
+    bossAbility: 'aoe_stomp',
+  },
+  swarm: {
+    id: 'swarm',
+    displayName: 'Swarm',
+    color: '#ffcc00',
+    spawnWeights: { goblin: 0.60, shaman: 0.20, skeleton: 0.20 },
+    spawnRateMultiplier: 1.8,
+    countMultiplier: 1.8,
+    bossName: 'Swarm Queen',
+    bossColor: '#997700',
+    bossAbility: 'swarm_call',
+  },
+};
+
+// Simple deterministic seeded RNG (xorshift32) — same wave number always yields same type
+function seededRand(seed: number): number {
+  let x = seed ^ (seed << 13);
+  x ^= x >> 17;
+  x ^= x << 5;
+  return (x >>> 0) / 0xFFFFFFFF;
+}
+
+export function selectWaveType(wave: number): WaveType {
+  const easeIn = Math.min(1, (wave - 1) / 8);
+  const weights: [WaveType, number][] = [
+    ['standard', 0.30 - easeIn * 0.10],
+    ['goblin_horde', 0.20 + easeIn * 0.05],
+    ['undead_rising', 0.18 + easeIn * 0.05],
+    ['demon_raid', 0.15 + easeIn * 0.07],
+    ['swarm', 0.17 + easeIn * 0.08],
+  ];
+  // Seeded by wave number — same wave always produces the same wave type
+  const r = seededRand(wave * 1337 + 42);
+  let cumulative = 0;
+  for (const [type, w] of weights) {
+    cumulative += w;
+    if (r < cumulative) return type;
+  }
+  return 'standard';
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function uid(): string {
+  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
+function dist(a: Vec2, b: Vec2): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+function normalize(v: Vec2): Vec2 {
+  const d = Math.sqrt(v.x * v.x + v.y * v.y) || 1;
+  return { x: v.x / d, y: v.y / d };
+}
+
+// ─── Enemy Type Spawning ──────────────────────────────────────────────────────
+
+function selectEnemyTypeForWave(wave: number, waveType: WaveType): EnemyType {
+  const weights = WAVE_TYPE_CONFIGS[waveType].spawnWeights;
+  // Only allow demon/shaman/exploder from certain waves
+  const effectiveWeights: Partial<Record<EnemyType, number>> = { ...weights };
+  if (wave < 4 && effectiveWeights.demon) {
+    effectiveWeights.goblin = (effectiveWeights.goblin ?? 0) + effectiveWeights.demon;
+    delete effectiveWeights.demon;
+  }
+
+  const entries = Object.entries(effectiveWeights) as [EnemyType, number][];
+  const total = entries.reduce((s, [, w]) => s + w, 0);
+  let r = Math.random() * total;
+  for (const [type, w] of entries) {
+    r -= w;
+    if (r <= 0) return type;
+  }
+  return 'goblin';
+}
+
+function enemyStatsForType(type: EnemyType, wave: number) {
+  switch (type) {
+    case 'skeleton':
+      return { hp: 20 + wave * 8, speed: 85 + wave * 6, damage: 6 + wave * 1.5, radius: 13 };
+    case 'demon':
+      return { hp: 65 + wave * 22, speed: 38 + wave * 2.5, damage: 14 + wave * 3, radius: 24 };
+    case 'shaman':
+      return { hp: 28 + wave * 10, speed: 45 + wave * 3, damage: 5 + wave * 1.2, radius: 15 };
+    case 'exploder':
+      return { hp: 18 + wave * 6, speed: 55 + wave * 4, damage: 4 + wave, radius: 14 };
+    default: // goblin
+      return { hp: 30 + wave * 12, speed: 58 + wave * 4, damage: 8 + wave * 2, radius: 17 };
+  }
+}
+
+// ─── Game Init ────────────────────────────────────────────────────────────────
 
 export function initGame(buffs?: StatBuffs): GameState {
   const startWeapon = createWeapon('chakram');
@@ -68,73 +211,30 @@ export function initGame(buffs?: StatBuffs): GameState {
     phase: 'playing',
     upgradeChoices: [],
     paused: false,
+    waveType: 'standard',
   };
 }
 
-function uid(): string {
-  return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
-}
-
-function dist(a: Vec2, b: Vec2): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.sqrt(dx * dx + dy * dy);
-}
-
-function normalize(v: Vec2): Vec2 {
-  const d = Math.sqrt(v.x * v.x + v.y * v.y) || 1;
-  return { x: v.x / d, y: v.y / d };
-}
-
-function selectEnemyType(wave: number): EnemyType {
-  const r = Math.random();
-  if (wave >= 4 && r < 0.18) return 'demon';
-  if (wave >= 2 && r < 0.40) return 'skeleton';
-  return 'goblin';
-}
-
-function enemyStatsForType(type: EnemyType, wave: number) {
-  switch (type) {
-    case 'skeleton':
-      return {
-        hp: 20 + wave * 8,
-        speed: 85 + wave * 6,
-        damage: 6 + wave * 1.5,
-        radius: 13,
-      };
-    case 'demon':
-      return {
-        hp: 65 + wave * 22,
-        speed: 38 + wave * 2.5,
-        damage: 14 + wave * 3,
-        radius: 24,
-      };
-    default:
-      return {
-        hp: 30 + wave * 12,
-        speed: 58 + wave * 4,
-        damage: 8 + wave * 2,
-        radius: 17,
-      };
-  }
-}
+// ─── Spawning ─────────────────────────────────────────────────────────────────
 
 export function spawnEnemies(state: GameState, count: number): GameState {
   const px = state.player.pos.x;
   const py = state.player.pos.y;
   const newEnemies = [...state.enemies];
+  const cfg = WAVE_TYPE_CONFIGS[state.waveType];
+  const effectiveCount = Math.round(count * cfg.countMultiplier);
 
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < effectiveCount; i++) {
     const angle = Math.random() * Math.PI * 2;
     const spawnDist = 360 + Math.random() * 100;
     const x = Math.max(20, Math.min(WORLD_W - 20, px + Math.cos(angle) * spawnDist));
     const y = Math.max(20, Math.min(WORLD_H - 20, py + Math.sin(angle) * spawnDist));
 
-    const type = selectEnemyType(state.wave);
+    const type = selectEnemyTypeForWave(state.wave, state.waveType);
     const stats = enemyStatsForType(type, state.wave);
     const hp = stats.hp + Math.random() * stats.hp * 0.3;
 
-    newEnemies.push({
+    const enemy: Enemy = {
       id: uid(),
       pos: { x, y },
       vel: { x: 0, y: 0 },
@@ -145,7 +245,24 @@ export function spawnEnemies(state: GameState, count: number): GameState {
       radius: stats.radius,
       type,
       flashTimer: 0,
-    });
+      abilityTimer: 0,
+      abilityState: 'idle',
+      abilityData: {},
+      speedMultiplier: 1,
+      speedMultiplierTimer: 0,
+    };
+
+    // Shaman: heal pulse cooldown starts at random offset to stagger healing
+    if (type === 'shaman') {
+      enemy.abilityTimer = 2000 + Math.random() * 1500;
+    }
+    // Demon: charge cooldown
+    if (type === 'demon') {
+      enemy.abilityTimer = 2000 + Math.random() * 2000;
+      enemy.abilityState = 'idle';
+    }
+
+    newEnemies.push(enemy);
   }
 
   return { ...state, enemies: newEnemies };
@@ -162,6 +279,8 @@ export function spawnBoss(state: GameState): GameState {
   const wave = state.wave;
   const scaleFactor = 1 + (wave - 1) * 0.35;
   const baseHp = Math.round((800 + wave * 400) * scaleFactor);
+  const cfg = WAVE_TYPE_CONFIGS[state.waveType];
+
   const boss: Enemy = {
     id: uid(),
     pos: { x, y },
@@ -180,10 +299,16 @@ export function spawnBoss(state: GameState): GameState {
     slamState: 'idle',
     slamTimer: 0,
     telegraphColor: undefined,
+    bossVariant: state.waveType,
+    bossExtraAbilityCooldown: 5000,
+    bossExtraAbilityState: 'idle',
+    bossExtraAbilityTimer: 0,
   };
 
   return { ...state, enemies: [...state.enemies, boss], bossOrbs: [] };
 }
+
+// ─── Particle Helpers ─────────────────────────────────────────────────────────
 
 function createProjectile(
   weapon: Weapon,
@@ -271,6 +396,8 @@ function dropXpGems(pos: Vec2, count: number, valueEach: number, gems: XpGem[]):
 
 type CooldownsRef = { current: Record<string, number> };
 
+// ─── Main Tick ────────────────────────────────────────────────────────────────
+
 export function tickGame(
   state: GameState,
   dt: number,
@@ -294,19 +421,16 @@ export function tickGame(
     y: Math.max(20, Math.min(WORLD_H - 20, s.player.pos.y + joystick.y * pSpeed * (dt / 1000))),
   };
 
-  // Update facing angle based on joystick direction
   const jLen = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
   let facing = s.player.facing;
   if (jLen > 0.1) {
     const targetFacing = Math.atan2(joystick.y, joystick.x);
-    // Smooth interpolation toward target angle
     let diff = targetFacing - facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
     facing += diff * Math.min(1, dt * 0.012);
   }
 
-  // HP regen
   const regenHp = Math.min(
     s.player.maxHp,
     s.player.hp + s.player.hpRegenRate * (dt / 1000)
@@ -321,7 +445,7 @@ export function tickGame(
     invincibleTimer: Math.max(0, s.player.invincibleTimer - dt),
   };
 
-  // --- Move Enemies & Boss AI ---
+  // --- Boss AI Constants ---
   const CHARGE_TELEGRAPH_MS = 700;
   const CHARGE_DURATION_MS = 500;
   const SLAM_TELEGRAPH_MS = 900;
@@ -329,140 +453,47 @@ export function tickGame(
   const BOSS_ATTACK_BASE_INTERVAL = 4500;
 
   let bossAoeProjectiles: { pos: Vec2; vel: Vec2; damage: number }[] = [];
-  s.enemies = s.enemies.map(e => {
+  let newGroundEffects: GroundEffect[] = [...s.groundEffects];
+  let newParticles: Particle[] = [...s.particles];
+  let newEnemies: Enemy[] = [...s.enemies];
+
+  // --- Update enemies (ability ticks + movement) ---
+  // First pass: collect shaman positions for heal logic
+  const allEnemiesSnapshot = newEnemies;
+
+  // Track which shamans fired their pulse this tick (pos for heal application)
+  const shamanPulsePositions: Vec2[] = [];
+  // Boss summon requests (Bone Lord skeleton summon)
+  const bossSpawnRequests: Enemy[] = [];
+
+  newEnemies = allEnemiesSnapshot.map(e => {
     if (e.isBoss) {
-      // --- Boss special attack AI ---
-      const wave = s.wave;
-      const attackInterval = Math.max(2000, BOSS_ATTACK_BASE_INTERVAL - wave * 300);
-      let bossAttackCooldown = (e.bossAttackCooldown ?? attackInterval) - dt;
-      let chargeState = e.chargeState ?? 'idle';
-      let chargeTimer = (e.chargeTimer ?? 0) - dt;
-      let chargeVel = e.chargeVel;
-      let slamState = e.slamState ?? 'idle';
-      let slamTimer = (e.slamTimer ?? 0) - dt;
-      let telegraphColor = e.telegraphColor;
-      let pos = { ...e.pos };
-      let vel = { ...e.vel };
-
-      // Tick charge attack state machine
-      if (chargeState === 'telegraph') {
-        telegraphColor = '#ff8800';
-        if (chargeTimer <= 0) {
-          // Lock target and launch charge
-          const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
-          chargeVel = { x: dir.x * 700, y: dir.y * 700 };
-          chargeState = 'charging';
-          chargeTimer = CHARGE_DURATION_MS;
-        }
-      } else if (chargeState === 'charging') {
-        telegraphColor = '#ffdd00';
-        if (chargeVel) {
-          pos = {
-            x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + chargeVel.x * (dt / 1000))),
-            y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + chargeVel.y * (dt / 1000))),
-          };
-        }
-        if (chargeTimer <= 0) {
-          chargeState = 'idle';
-          chargeVel = undefined;
-          telegraphColor = undefined;
-        }
-      }
-
-      // Tick slam attack state machine
-      if (slamState === 'telegraph') {
-        telegraphColor = telegraphColor ?? '#cc00ff';
-        if (slamTimer <= 0) {
-          slamState = 'firing';
-          slamTimer = SLAM_FIRE_MS;
-          // Fire radial projectile burst — collected outside the map, applied after
-          const burstCount = 8 + Math.min(wave * 2, 12);
-          for (let i = 0; i < burstCount; i++) {
-            const angle = (i / burstCount) * Math.PI * 2;
-            const speed = 220 + wave * 15;
-            bossAoeProjectiles.push({
-              pos: { x: pos.x, y: pos.y },
-              vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
-              damage: (12 + wave * 4),
-            });
-          }
-        }
-      } else if (slamState === 'firing') {
-        if (slamTimer <= 0) {
-          slamState = 'idle';
-          telegraphColor = undefined;
-        }
-      }
-
-      // When cooldown expires, pick next attack
-      if (bossAttackCooldown <= 0 && chargeState === 'idle' && slamState === 'idle') {
-        bossAttackCooldown = attackInterval;
-        if (Math.random() < 0.5) {
-          chargeState = 'telegraph';
-          chargeTimer = CHARGE_TELEGRAPH_MS;
-        } else {
-          slamState = 'telegraph';
-          slamTimer = SLAM_TELEGRAPH_MS;
-        }
-      }
-
-      // Normal boss movement (slower when telegraphing)
-      let moveSpeed = e.speed;
-      if (chargeState === 'telegraph' || slamState === 'telegraph') moveSpeed *= 0.3;
-      if (chargeState !== 'charging') {
-        const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
-        pos = {
-          x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + dir.x * moveSpeed * (dt / 1000))),
-          y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + dir.y * moveSpeed * (dt / 1000))),
-        };
-      }
-
-      return {
-        ...e,
-        pos,
-        vel,
-        flashTimer: Math.max(0, e.flashTimer - dt),
-        bossAttackCooldown,
-        chargeState,
-        chargeTimer,
-        chargeVel,
-        slamState,
-        slamTimer,
-        telegraphColor,
-      };
+      return tickBoss(e, s, dt, bossAoeProjectiles, newGroundEffects, newParticles, allEnemiesSnapshot, bossSpawnRequests);
     }
-
-    // --- Regular enemy movement ---
-    const dir = normalize({ x: s.player.pos.x - e.pos.x, y: s.player.pos.y - e.pos.y });
-    const isCharging = e.isBoss && (e.chargeTimer ?? 0) > 0;
-
-    let fx = dir.x;
-    let fy = dir.y;
-    if (!isCharging) {
-      const avoidance: Vec2 = { x: 0, y: 0 };
-      for (const other of s.enemies) {
-        if (other.id === e.id) continue;
-        const d = dist(e.pos, other.pos);
-        const minDist = e.radius + other.radius;
-        if (d < minDist + 4 && d > 0) {
-          avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
-          avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
-        }
-      }
-      fx = dir.x + avoidance.x;
-      fy = dir.y + avoidance.y;
+    const result = tickRegularEnemy(e, s, dt, allEnemiesSnapshot, newGroundEffects, newParticles);
+    // Collect shaman pulse positions — only when healPulseRippleTimer was just set this tick
+    if (result.type === 'shaman' && result.healPulseJustFired) {
+      shamanPulsePositions.push({ ...result.pos });
     }
-    const fl = Math.sqrt(fx * fx + fy * fy) || 1;
-    const effectiveSpeed = isCharging ? 300 : e.speed;
-    return {
-      ...e,
-      pos: {
-        x: Math.max(20, Math.min(WORLD_W - 20, e.pos.x + (fx / fl) * effectiveSpeed * (dt / 1000))),
-        y: Math.max(20, Math.min(WORLD_H - 20, e.pos.y + (fy / fl) * effectiveSpeed * (dt / 1000))),
-      },
-      flashTimer: e.isBoss ? e.flashTimer : Math.max(0, e.flashTimer - dt),
-    };
+    return result;
   });
+
+  // Heal ripple from shamans: apply HP to nearby enemies — only once per pulse event
+  for (const pulsePos of shamanPulsePositions) {
+    const healAmount = 6 + s.wave * 2;
+    const healRadius = 80;
+    newEnemies = newEnemies.map(other => {
+      if (dist(pulsePos, other.pos) < healRadius) {
+        return { ...other, hp: Math.min(other.maxHp, other.hp + healAmount) };
+      }
+      return other;
+    });
+  }
+
+  // Add boss summons (e.g. Bone Lord summoned skeletons) to enemy list
+  if (bossSpawnRequests.length > 0) {
+    newEnemies = [...newEnemies, ...bossSpawnRequests];
+  }
 
   // --- Fire Weapons ---
   const now = Date.now();
@@ -496,10 +527,7 @@ export function tickGame(
 
   // --- Move Projectiles + Collision ---
   let newDamageNums: DamageNumber[] = [...s.damageNumbers];
-  let newParticles: Particle[] = [...s.particles];
-  let newGroundEffects: GroundEffect[] = [...s.groundEffects];
   let newXpGems: XpGem[] = [...s.xpGems];
-  let newEnemies: Enemy[] = [...s.enemies];
   let kills = s.kills;
   let score = s.score;
   const survivingProjectiles: Projectile[] = [];
@@ -509,7 +537,6 @@ export function tickGame(
     p.life -= dt;
     if (p.life <= 0) continue;
 
-    // Boomerang return logic
     if (p.weaponType === 'boomerang') {
       if (!p.returning && p.life < p.maxLife * 0.4) p.returning = true;
       if (p.returning) {
@@ -541,20 +568,18 @@ export function tickGame(
         p.hitEnemies.add(enemy.id);
         const crit = Math.random() < 0.15;
         const rawDmg = Math.round(p.damage * (crit ? 2 : 1));
-        const dmg = rawDmg;
-        const newHp = enemy.hp - dmg;
+        const newHp = enemy.hp - rawDmg;
 
         newDamageNums.push({
           id: uid(),
           pos: { x: enemy.pos.x + (Math.random() - 0.5) * 30, y: enemy.pos.y - 20 },
-          value: dmg,
+          value: rawDmg,
           isCrit: crit,
           age: 0,
           maxAge: 900,
           color: crit ? '#ff6b35' : '#fff',
         });
 
-        // Fireball scorch on hit
         if (p.weaponType === 'fireball') {
           newGroundEffects.push({
             id: uid(),
@@ -567,18 +592,48 @@ export function tickGame(
         }
 
         if (newHp <= 0) {
-          kills++;
-          score += (10 + (enemy.isBoss ? 200 : 0)) * s.wave;
-
-          const gemCount = enemy.isBoss ? 12 : (2 + Math.floor(Math.random() * 2));
-          const gemValue = enemy.isBoss ? 15 : (8 + s.wave * 2);
-          newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
-
-          const deathColor = enemy.type === 'skeleton' ? '#ddddcc'
-            : enemy.type === 'demon' ? '#cc2222'
-            : enemy.type === 'boss' ? '#ff4444'
-            : '#cc7744';
-          newParticles = spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
+          // --- Skeleton Reanimate ---
+          if (enemy.type === 'skeleton' && !enemy.reanimated && Math.random() < 0.25) {
+            const reanimateHp = enemy.maxHp * 0.30;
+            newEnemiesAfterHit.push({
+              ...enemy,
+              hp: reanimateHp,
+              flashTimer: 500,
+              reanimated: true,
+              reanimateFlashTimer: 500,
+            });
+          } else if (enemy.type === 'exploder' && !enemy.explosionTriggered) {
+            // --- Exploder death explosion ---
+            kills++;
+            score += 10 * s.wave;
+            const gemCount = 2 + Math.floor(Math.random() * 2);
+            const gemValue = 8 + s.wave * 2;
+            newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
+            newParticles = spawnParticles(enemy.pos, '#ff8800', 14, newParticles);
+            newGroundEffects.push({
+              id: uid(),
+              pos: { ...enemy.pos },
+              type: 'explosion',
+              life: 600,
+              maxLife: 600,
+              size: 60,
+              color: '#ff6600',
+            });
+            // Mark as triggered so we don't double-process; we'll check player collision below
+            newEnemiesAfterHit.push({ ...enemy, hp: 0, explosionTriggered: true });
+          } else {
+            kills++;
+            score += (10 + (enemy.isBoss ? 200 : 0)) * s.wave;
+            const gemCount = enemy.isBoss ? 12 : (2 + Math.floor(Math.random() * 2));
+            const gemValue = enemy.isBoss ? 15 : (8 + s.wave * 2);
+            newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
+            const deathColor = enemy.type === 'skeleton' || enemy.type === 'exploder' ? '#ddddcc'
+              : enemy.type === 'demon' ? '#cc2222'
+              : enemy.type === 'boss' ? '#ff4444'
+              : enemy.type === 'shaman' ? '#aa44ff'
+              : '#cc7744';
+            newParticles = spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
+          }
         } else {
           newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120 });
         }
@@ -593,6 +648,16 @@ export function tickGame(
     if (!projDead) survivingProjectiles.push(p);
   }
 
+  // Remove dead exploder skeletons and track their explosion positions for player damage
+  const exploderPositions: Vec2[] = [];
+  newEnemies = newEnemies.filter(e => {
+    if (e.type === 'exploder' && e.explosionTriggered && e.hp <= 0) {
+      exploderPositions.push({ ...e.pos });
+      return false;
+    }
+    return true;
+  });
+
   // --- Player-Enemy Collisions ---
   let playerHp = s.player.hp;
   let playerInvincible = s.player.invincibleTimer;
@@ -602,8 +667,11 @@ export function tickGame(
     for (const e of newEnemies) {
       if (dist(s.player.pos, e.pos) < 28 + e.radius) {
         const isCharging = e.isBoss && e.chargeState === 'charging';
+        const isDemonDashing = e.type === 'demon' && e.abilityState === 'dash';
         const rawDmg = isCharging
           ? e.damage * 2.5
+          : isDemonDashing
+          ? e.damage * 2 * (dt / 1000)
           : e.damage * (dt / 1000);
         const reduced = rawDmg * (1 - s.player.armor);
         playerHp -= reduced;
@@ -613,9 +681,21 @@ export function tickGame(
         break;
       }
     }
+
+    // Exploder explosion damage
+    for (const ep of exploderPositions) {
+      if (dist(s.player.pos, ep) < 60) {
+        const explodeDmg = (10 + s.wave * 3) * (1 - s.player.armor);
+        playerHp -= explodeDmg;
+        playerInvincible = 600;
+        damageShake = 11;
+        newParticles = spawnParticles(s.player.pos, '#ff8800', 6, newParticles);
+        break;
+      }
+    }
   }
 
-  // --- Boss AoE Orbs: spawn new ones from this frame, move existing, check collision ---
+  // --- Boss AoE Orbs ---
   let newBossOrbs: BossOrb[] = s.bossOrbs
     .map(orb => ({
       ...orb,
@@ -647,7 +727,7 @@ export function tickGame(
         playerHp -= reduced;
         playerInvincible = 400;
         damageShake = 7;
-        newParticles = spawnParticles(s.player.pos, "#cc44ff", 5, newParticles);
+        newParticles = spawnParticles(s.player.pos, '#cc44ff', 5, newParticles);
         newBossOrbs[i] = { ...orb, hit: true };
         break;
       }
@@ -660,20 +740,15 @@ export function tickGame(
   let xpGained = 0;
   newXpGems = newXpGems
     .map(gem => {
-      // Age and friction
       const newAge = gem.age + dt;
       const friction = gem.age < 300 ? 1 : 0.88;
       let vel = { x: gem.vel.x * friction, y: gem.vel.y * friction };
 
-      // Magnet pull when in range
       const d = dist(gem.pos, s.player.pos);
       if (d < magnetR) {
         const dir = normalize({ x: s.player.pos.x - gem.pos.x, y: s.player.pos.y - gem.pos.y });
         const pull = Math.max(60, (1 - d / magnetR) * 300);
-        vel = {
-          x: dir.x * pull,
-          y: dir.y * pull,
-        };
+        vel = { x: dir.x * pull, y: dir.y * pull };
       }
 
       return {
@@ -687,12 +762,11 @@ export function tickGame(
       };
     })
     .filter(gem => {
-      // Collect if close enough
       if (dist(gem.pos, s.player.pos) < 20) {
         xpGained += gem.value * (s.player.xpMultiplier ?? 1);
         return false;
       }
-      return gem.age < 15000; // expire after 15s
+      return gem.age < 15000;
     });
 
   // --- XP Level Up ---
@@ -708,7 +782,6 @@ export function tickGame(
     xpToNext = Math.round(xpToNext * 1.35);
     maxHp += 10;
     shouldUpgrade = true;
-    // Level-up particles
     newParticles = spawnParticles(s.player.pos, '#44aaff', 10, newParticles);
   }
 
@@ -716,7 +789,7 @@ export function tickGame(
   newGroundEffects = newGroundEffects
     .map(ef => ({ ...ef, life: ef.life - dt }))
     .filter(ef => ef.life > 0)
-    .slice(-20);
+    .slice(-30);
 
   // --- Update Damage Numbers ---
   newDamageNums = newDamageNums
@@ -733,16 +806,15 @@ export function tickGame(
     }))
     .filter(p => p.life > 0);
 
-  // Check game over
   if (playerHp <= 0) {
     return { ...s, player: { ...s.player, hp: 0 }, phase: 'gameover' };
   }
 
-  // Check wave completion / upgrade
   let newPhase = s.phase as GameState['phase'];
   let upgradeChoices = s.upgradeChoices;
   let wave = s.wave;
   let waveTimer = s.waveTimer;
+  let waveType = s.waveType;
 
   if (shouldUpgrade) {
     const choices = pickUpgradeChoices(s.weapons, s.player.passives);
@@ -750,18 +822,15 @@ export function tickGame(
       newPhase = 'upgrade';
       upgradeChoices = choices;
     }
-    // If no choices (extremely late game), stay in playing phase
   } else if (s.phase === 'playing' && s.waveTimer <= 0) {
-    // Wave timer expired — transition to boss phase
     newPhase = 'boss';
   } else if (s.phase === 'boss') {
-    // In boss phase: check if the boss was just killed (no boss enemies remain)
     const bossAlive = newEnemies.some(e => e.isBoss);
     if (!bossAlive) {
-      // Boss defeated — advance wave and go to upgrade; clear boss orbs
       newBossOrbs = [];
       wave = s.wave + 1;
       waveTimer = 45000 + wave * 5000;
+      waveType = selectWaveType(wave);
       const choices = pickUpgradeChoices(s.weapons, s.player.passives);
       if (choices.length > 0) {
         newPhase = 'upgrade';
@@ -791,16 +860,356 @@ export function tickGame(
     xpGems: newXpGems.slice(-60),
     groundEffects: newGroundEffects,
     damageNumbers: newDamageNums.slice(-40),
-    particles: newParticles.slice(-100),
+    particles: newParticles.slice(-120),
     kills,
     score,
     wave,
     waveTimer,
+    waveType,
     damageShake,
     phase: newPhase,
     upgradeChoices,
   };
 }
+
+// ─── Enemy AI Tickers ─────────────────────────────────────────────────────────
+
+function tickBoss(
+  e: Enemy,
+  s: GameState,
+  dt: number,
+  bossAoeProjectiles: { pos: Vec2; vel: Vec2; damage: number }[],
+  newGroundEffects: GroundEffect[],
+  newParticles: Particle[],
+  allEnemies: Enemy[],
+  bossSpawnRequests: Enemy[]
+): Enemy {
+  const wave = s.wave;
+  const attackInterval = Math.max(2000, 4500 - wave * 300);
+  let bossAttackCooldown = (e.bossAttackCooldown ?? attackInterval) - dt;
+  let chargeState = e.chargeState ?? 'idle';
+  let chargeTimer = (e.chargeTimer ?? 0) - dt;
+  let chargeVel = e.chargeVel;
+  let slamState = e.slamState ?? 'idle';
+  let slamTimer = (e.slamTimer ?? 0) - dt;
+  let telegraphColor = e.telegraphColor;
+  let pos = { ...e.pos };
+  let vel = { ...e.vel };
+  let bossExtraAbilityCooldown = (e.bossExtraAbilityCooldown ?? 5000) - dt;
+  let bossExtraAbilityState = e.bossExtraAbilityState ?? 'idle';
+  let bossExtraAbilityTimer = (e.bossExtraAbilityTimer ?? 0) - dt;
+
+  // Tick charge attack state machine
+  if (chargeState === 'telegraph') {
+    telegraphColor = '#ff8800';
+    if (chargeTimer <= 0) {
+      const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
+      chargeVel = { x: dir.x * 700, y: dir.y * 700 };
+      chargeState = 'charging';
+      chargeTimer = 500;
+    }
+  } else if (chargeState === 'charging') {
+    telegraphColor = '#ffdd00';
+    if (chargeVel) {
+      pos = {
+        x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + chargeVel.x * (dt / 1000))),
+        y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + chargeVel.y * (dt / 1000))),
+      };
+    }
+    if (chargeTimer <= 0) {
+      chargeState = 'idle';
+      chargeVel = undefined;
+      telegraphColor = undefined;
+    }
+  }
+
+  // Tick slam attack state machine
+  if (slamState === 'telegraph') {
+    telegraphColor = telegraphColor ?? '#cc00ff';
+    if (slamTimer <= 0) {
+      slamState = 'firing';
+      slamTimer = 200;
+      const burstCount = 8 + Math.min(wave * 2, 12);
+      for (let i = 0; i < burstCount; i++) {
+        const angle = (i / burstCount) * Math.PI * 2;
+        const speed = 220 + wave * 15;
+        bossAoeProjectiles.push({
+          pos: { x: pos.x, y: pos.y },
+          vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+          damage: (12 + wave * 4),
+        });
+      }
+    }
+  } else if (slamState === 'firing') {
+    if (slamTimer <= 0) {
+      slamState = 'idle';
+      telegraphColor = undefined;
+    }
+  }
+
+  if (bossAttackCooldown <= 0 && chargeState === 'idle' && slamState === 'idle') {
+    bossAttackCooldown = attackInterval;
+    if (Math.random() < 0.5) {
+      chargeState = 'telegraph';
+      chargeTimer = 700;
+    } else {
+      slamState = 'telegraph';
+      slamTimer = 900;
+    }
+  }
+
+  // Themed extra boss ability
+  const variant = e.bossVariant ?? 'standard';
+  if (bossExtraAbilityCooldown <= 0 && bossExtraAbilityState === 'idle') {
+    bossExtraAbilityCooldown = 6000 + Math.random() * 2000;
+    bossExtraAbilityState = 'active';
+    bossExtraAbilityTimer = 1200;
+
+    const cfg = WAVE_TYPE_CONFIGS[variant];
+    if (cfg.bossAbility === 'shockwave') {
+      // Goblin King — radial knockback shockwave
+      for (let i = 0; i < 12; i++) {
+        const angle = (i / 12) * Math.PI * 2;
+        bossAoeProjectiles.push({
+          pos: { x: pos.x, y: pos.y },
+          vel: { x: Math.cos(angle) * 350, y: Math.sin(angle) * 350 },
+          damage: 8 + wave * 2,
+        });
+      }
+      newGroundEffects.push({ id: uid(), pos: { ...pos }, type: 'shockwave', life: 400, maxLife: 400, size: 80, color: '#44bb22' });
+    } else if (cfg.bossAbility === 'aoe_stomp') {
+      // Demon Lord — large AOE stomp ground effect + aoe damage via expanding ground effect
+      newGroundEffects.push({ id: uid(), pos: { ...pos }, type: 'stomp', life: 600, maxLife: 600, size: 120, color: '#ff4400' });
+      // Also deal damage via orbs at close range
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2;
+        bossAoeProjectiles.push({
+          pos: { x: pos.x, y: pos.y },
+          vel: { x: Math.cos(angle) * 120, y: Math.sin(angle) * 120 },
+          damage: 15 + wave * 3,
+        });
+      }
+    } else if (cfg.bossAbility === 'swarm_call') {
+      // Swarm Queen — burst of fast small projectiles
+      for (let i = 0; i < 16; i++) {
+        const angle = (i / 16) * Math.PI * 2;
+        bossAoeProjectiles.push({
+          pos: { x: pos.x, y: pos.y },
+          vel: { x: Math.cos(angle) * 280, y: Math.sin(angle) * 280 },
+          damage: 5 + wave,
+        });
+      }
+    } else if (cfg.bossAbility === 'summon_skeletons') {
+      // Bone Lord — summon 3 skeleton minions around the boss
+      for (let i = 0; i < 3; i++) {
+        const angle = (i / 3) * Math.PI * 2;
+        const spawnX = Math.max(20, Math.min(WORLD_W - 20, pos.x + Math.cos(angle) * 80));
+        const spawnY = Math.max(20, Math.min(WORLD_H - 20, pos.y + Math.sin(angle) * 80));
+        const skelHp = 20 + wave * 6;
+        bossSpawnRequests.push({
+          id: uid(),
+          pos: { x: spawnX, y: spawnY },
+          vel: { x: 0, y: 0 },
+          hp: skelHp,
+          maxHp: skelHp,
+          speed: 85 + wave * 5,
+          damage: 5 + wave,
+          radius: 13,
+          type: 'skeleton',
+          flashTimer: 300,
+          abilityTimer: 0,
+          abilityState: 'idle',
+          abilityData: {},
+          speedMultiplier: 1,
+          speedMultiplierTimer: 0,
+        });
+      }
+      newGroundEffects.push({ id: uid(), pos: { ...pos }, type: 'shockwave', life: 500, maxLife: 500, size: 90, color: '#44ffaa' });
+    } else if (cfg.bossAbility === 'charge_volley') {
+      // Standard boss — fires 5 fast targeted projectiles toward the player
+      const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
+      const baseAngle = Math.atan2(dir.y, dir.x);
+      for (let i = 0; i < 5; i++) {
+        const spread = (i - 2) * 0.2;
+        const a = baseAngle + spread;
+        const speed = 280 + wave * 10;
+        bossAoeProjectiles.push({
+          pos: { x: pos.x, y: pos.y },
+          vel: { x: Math.cos(a) * speed, y: Math.sin(a) * speed },
+          damage: 10 + wave * 3,
+        });
+      }
+    }
+  }
+
+  if (bossExtraAbilityState === 'active' && bossExtraAbilityTimer <= 0) {
+    bossExtraAbilityState = 'idle';
+  }
+
+  let moveSpeed = e.speed;
+  if (chargeState === 'telegraph' || slamState === 'telegraph') moveSpeed *= 0.3;
+  if (chargeState !== 'charging') {
+    const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
+    pos = {
+      x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + dir.x * moveSpeed * (dt / 1000))),
+      y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + dir.y * moveSpeed * (dt / 1000))),
+    };
+  }
+
+  return {
+    ...e,
+    pos,
+    vel,
+    flashTimer: Math.max(0, e.flashTimer - dt),
+    bossAttackCooldown,
+    chargeState,
+    chargeTimer,
+    chargeVel,
+    slamState,
+    slamTimer,
+    telegraphColor,
+    bossExtraAbilityCooldown,
+    bossExtraAbilityState,
+    bossExtraAbilityTimer,
+  };
+}
+
+function tickRegularEnemy(
+  e: Enemy,
+  s: GameState,
+  dt: number,
+  allEnemies: Enemy[],
+  newGroundEffects: GroundEffect[],
+  newParticles: Particle[]
+): Enemy {
+  let abilityTimer = (e.abilityTimer ?? 0) - dt;
+  let abilityState = e.abilityState ?? 'idle';
+  let speedMultiplier = e.speedMultiplier ?? 1;
+  let speedMultiplierTimer = (e.speedMultiplierTimer ?? 0) - dt;
+  let healPulseRippleTimer = (e.healPulseRippleTimer ?? 0) - dt;
+  let reanimateFlashTimer = (e.reanimateFlashTimer ?? 0) - dt;
+  let chargeVel = e.chargeVel;
+
+  // Decay speed boost
+  if (speedMultiplierTimer <= 0 && speedMultiplier > 1) {
+    speedMultiplier = 1;
+  }
+
+  // --- Goblin Pack Rush ---
+  if (e.type === 'goblin' && speedMultiplierTimer <= 0) {
+    if (abilityTimer <= 0) {
+      // Count nearby goblins
+      let nearbyCount = 0;
+      for (const other of allEnemies) {
+        if (other.id !== e.id && (other.type === 'goblin' || other.type === 'shaman') && dist(e.pos, other.pos) < 60) {
+          nearbyCount++;
+        }
+      }
+      if (nearbyCount >= 3) {
+        speedMultiplier = 1.7;
+        speedMultiplierTimer = 1500;
+      }
+      abilityTimer = 400; // recheck every 400ms
+    }
+  }
+
+  // --- Shaman Heal Pulse ---
+  let healPulseJustFired = false;
+  if (e.type === 'shaman') {
+    if (abilityTimer <= 0) {
+      abilityTimer = 3000;
+      healPulseRippleTimer = 300;
+      healPulseJustFired = true; // heal applied once this tick externally
+      newGroundEffects.push({
+        id: uid(),
+        pos: { ...e.pos },
+        type: 'heal_ripple',
+        life: 400,
+        maxLife: 400,
+        size: 80,
+        color: '#aa44ff',
+      });
+    }
+  }
+
+  // --- Demon Charge ability ---
+  if (e.type === 'demon') {
+    if (abilityState === 'idle' && abilityTimer <= 0) {
+      abilityState = 'windup';
+      abilityTimer = 500; // windup duration
+    } else if (abilityState === 'windup') {
+      if (abilityTimer <= 0) {
+        // Launch dash
+        const dir = normalize({ x: s.player.pos.x - e.pos.x, y: s.player.pos.y - e.pos.y });
+        chargeVel = { x: dir.x * 400, y: dir.y * 400 };
+        abilityState = 'dash';
+        abilityTimer = 300;
+      }
+    } else if (abilityState === 'dash') {
+      if (abilityTimer <= 0) {
+        abilityState = 'idle';
+        abilityTimer = 4000; // cooldown before next charge
+        chargeVel = undefined;
+      }
+    }
+  }
+
+  // --- Movement ---
+  const dir = normalize({ x: s.player.pos.x - e.pos.x, y: s.player.pos.y - e.pos.y });
+  let fx = dir.x;
+  let fy = dir.y;
+
+  if (abilityState !== 'dash') {
+    const avoidance: Vec2 = { x: 0, y: 0 };
+    for (const other of allEnemies) {
+      if (other.id === e.id) continue;
+      const d = dist(e.pos, other.pos);
+      const minDist = e.radius + other.radius;
+      if (d < minDist + 4 && d > 0) {
+        avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
+        avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
+      }
+    }
+    fx = dir.x + avoidance.x;
+    fy = dir.y + avoidance.y;
+  }
+
+  const fl = Math.sqrt(fx * fx + fy * fy) || 1;
+  let effectiveSpeed: number;
+  if (abilityState === 'dash' && chargeVel) {
+    fx = chargeVel.x;
+    fy = chargeVel.y;
+    effectiveSpeed = 1; // chargeVel already scaled
+  } else if (abilityState === 'windup') {
+    effectiveSpeed = e.speed * 0.2;
+  } else {
+    effectiveSpeed = e.speed * speedMultiplier;
+  }
+
+  const newPos = abilityState === 'dash' && chargeVel ? {
+    x: Math.max(20, Math.min(WORLD_W - 20, e.pos.x + chargeVel.x * (dt / 1000))),
+    y: Math.max(20, Math.min(WORLD_H - 20, e.pos.y + chargeVel.y * (dt / 1000))),
+  } : {
+    x: Math.max(20, Math.min(WORLD_W - 20, e.pos.x + (fx / fl) * effectiveSpeed * (dt / 1000))),
+    y: Math.max(20, Math.min(WORLD_H - 20, e.pos.y + (fy / fl) * effectiveSpeed * (dt / 1000))),
+  };
+
+  return {
+    ...e,
+    pos: newPos,
+    flashTimer: Math.max(0, e.flashTimer - dt),
+    abilityTimer,
+    abilityState,
+    speedMultiplier,
+    speedMultiplierTimer,
+    healPulseRippleTimer,
+    reanimateFlashTimer,
+    chargeVel,
+    healPulseJustFired,
+  };
+}
+
+// ─── Upgrade System ───────────────────────────────────────────────────────────
 
 function pickUpgradeChoices(
   currentWeapons: Weapon[],
@@ -809,7 +1218,6 @@ function pickUpgradeChoices(
   const allOptions: UpgradeOption[] = [];
   const ownedMap = new Map(currentWeapons.map(w => [w.id, w]));
 
-  // Weapon options
   for (const wType of [...ALL_WEAPON_TYPES].sort(() => Math.random() - 0.5)) {
     const existing = ownedMap.get(wType);
     if (existing && existing.level < 5) {
@@ -824,19 +1232,17 @@ function pickUpgradeChoices(
     }
   }
 
-  // Passive options (count stacks per passive)
   const passiveCounts = new Map<PassiveType, number>();
   for (const p of currentPassives) {
     passiveCounts.set(p, (passiveCounts.get(p) || 0) + 1);
   }
   for (const pType of [...ALL_PASSIVE_TYPES].sort(() => Math.random() - 0.5)) {
     const count = passiveCounts.get(pType) || 0;
-    if (count < 10) { // 10 stacks max — prevents running out of choices late-game
+    if (count < 10) {
       allOptions.push(createPassive(pType, count + 1));
     }
   }
 
-  // Shuffle and pick 3
   const shuffled = allOptions.sort(() => Math.random() - 0.5);
   return shuffled.slice(0, 3);
 }
@@ -854,7 +1260,6 @@ export function applyUpgrade(state: GameState, choice: UpgradeOption): GameState
   };
 
   if ('isPassive' in choice) {
-    // Apply passive
     const p = choice as PassiveUpgrade;
     const newPassives = [...state.player.passives, p.id];
     let { speed, armor, magnetRadius, hpRegenRate } = state.player;
@@ -879,7 +1284,6 @@ export function applyUpgrade(state: GameState, choice: UpgradeOption): GameState
     };
   }
 
-  // Apply weapon upgrade
   const weapon = choice as Weapon;
   const idx = state.weapons.findIndex(w => w.id === weapon.id);
   let newWeapons: Weapon[];

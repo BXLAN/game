@@ -1,17 +1,22 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
 import colors from '../constants/colors';
+import { WaveType } from '../types/game';
+import { WAVE_TYPE_CONFIGS } from '../engine/gameLogic';
 
 interface Props {
   wave: number;
+  waveType?: WaveType;
   visible: boolean;
   onDone: () => void;
 }
 
-export default function WaveBanner({ wave, visible, onDone }: Props) {
+export default function WaveBanner({ wave, waveType = 'standard', visible, onDone }: Props) {
   const slideY = useRef(new Animated.Value(-120)).current;
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.7)).current;
+
+  const cfg = WAVE_TYPE_CONFIGS[waveType];
 
   useEffect(() => {
     if (!visible) return;
@@ -40,7 +45,7 @@ export default function WaveBanner({ wave, visible, onDone }: Props) {
           useNativeDriver: false,
         }),
       ]),
-      Animated.delay(1400),
+      Animated.delay(1800),
       Animated.parallel([
         Animated.timing(slideY, {
           toValue: -120,
@@ -54,7 +59,7 @@ export default function WaveBanner({ wave, visible, onDone }: Props) {
         }),
       ]),
     ]).start(() => onDone());
-  }, [visible, wave]);
+  }, [visible, wave, waveType]);
 
   if (!visible) return null;
 
@@ -63,20 +68,17 @@ export default function WaveBanner({ wave, visible, onDone }: Props) {
       style={[
         styles.banner,
         {
-          transform: [
-            { translateY: slideY },
-            { scale },
-          ],
+          transform: [{ translateY: slideY }, { scale }],
           opacity,
           pointerEvents: 'none',
         },
       ]}
     >
-      <View style={styles.inner}>
+      <View style={[styles.inner, { borderColor: cfg.color }]}>
         <Text style={styles.waveLabel}>WAVE</Text>
         <Text style={styles.waveNumber}>{wave}</Text>
-        <View style={styles.divider} />
-        <Text style={styles.subtitle}>BEGINS</Text>
+        <View style={[styles.divider, { backgroundColor: cfg.color }]} />
+        <Text style={[styles.waveTypeName, { color: cfg.color }]}>{cfg.displayName.toUpperCase()}</Text>
       </View>
     </Animated.View>
   );
@@ -94,7 +96,6 @@ const styles = StyleSheet.create({
   inner: {
     backgroundColor: 'rgba(8, 6, 20, 0.92)',
     borderWidth: 2,
-    borderColor: colors.gold,
     borderRadius: 12,
     paddingHorizontal: 40,
     paddingVertical: 14,
@@ -102,14 +103,14 @@ const styles = StyleSheet.create({
     minWidth: 200,
   },
   waveLabel: {
-    color: colors.gold,
+    color: '#aaaacc',
     fontSize: 11,
     fontFamily: 'Inter_700Bold',
     letterSpacing: 4,
     marginBottom: 0,
   },
   waveNumber: {
-    color: colors.text,
+    color: '#ffffff',
     fontSize: 52,
     fontFamily: 'Inter_700Bold',
     lineHeight: 58,
@@ -117,14 +118,12 @@ const styles = StyleSheet.create({
   divider: {
     width: 40,
     height: 2,
-    backgroundColor: colors.gold,
     borderRadius: 1,
     marginBottom: 4,
   },
-  subtitle: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontFamily: 'Inter_600SemiBold',
+  waveTypeName: {
+    fontSize: 13,
+    fontFamily: 'Inter_700Bold',
     letterSpacing: 3,
   },
 });
