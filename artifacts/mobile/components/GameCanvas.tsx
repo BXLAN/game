@@ -832,7 +832,7 @@ function XpGemSprite({ x, y, value }: { x: number; y: number; value: number }) {
   );
 }
 
-export default function GameCanvas({ state, screenW, screenH }: Props) {
+export default function GameCanvas({ state, screenW, screenH, costumeCol, costumeRow }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
 
