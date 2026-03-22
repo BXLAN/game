@@ -96,10 +96,10 @@ function removeChromaKey(img) {
 }
 
 /**
- * After chroma-key removal, flood-fill from all 4 edges removing dark pixels
- * (R < 60 && G < 60 && B < 60) that are within MAX_DEPTH pixels of an edge or
- * adjacent to an already-transparent pixel. Depth limit prevents eating into
- * the character's own dark outlines.
+ * After chroma-key removal, BFS-flood from all 4 frame edges removing dark pixels
+ * (R < 60 && G < 60 && B < 60) that are reachable from the perimeter within
+ * MAX_DEPTH steps. Depth limit prevents eating into the character's own interior
+ * dark outlines even when they are adjacent to the removed border pixels.
  */
 function removeDarkBorder(img, maxDepth = 3) {
   const data = img.bitmap.data;
