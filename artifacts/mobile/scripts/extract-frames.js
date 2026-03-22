@@ -59,33 +59,36 @@ function removeChromaKey(img) {
     }
   }
 
-  // Pass 2: fringe cleanup — JPEG compression creates blended edge pixels
-  // Mark them transparent if they're green-ish AND touch an already-transparent pixel
-  const transparent = new Uint8Array(w * h); // 1 = already transparent after pass 1
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      if (data[idx + 3] === 0) transparent[y * w + x] = 1;
+  // Pass 2+: iterative fringe cleanup — JPEG compression creates multi-pixel blended
+  // edge regions. Repeat the neighbour-flood until no new pixels are removed so that
+  // even thick (2-4 px) JPEG halos are fully erased.
+  let removed = 1;
+  while (removed > 0) {
+    removed = 0;
+    // Rebuild transparency mask from current alpha channel each iteration
+    const transparent = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] === 0) transparent[y * w + x] = 1;
+      }
     }
-  }
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      if (transparent[y * w + x]) continue; // already transparent
-      const idx = (y * w + x) * 4;
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-      if (g >= 60 && g > r + 20 && g > b + 20) {
-        // Check if any neighbour is transparent
-        const nbrs = [
-          x > 0     && transparent[y * w + (x - 1)],
-          x < w - 1 && transparent[y * w + (x + 1)],
-          y > 0     && transparent[(y - 1) * w + x],
-          y < h - 1 && transparent[(y + 1) * w + x],
-        ];
-        if (nbrs.some(Boolean)) {
-          data[idx + 3] = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (transparent[y * w + x]) continue;
+        const idx = (y * w + x) * 4;
+        const r = data[idx];
+        const g = data[idx + 1];
+        const b = data[idx + 2];
+        if (g >= 60 && g > r + 20 && g > b + 20) {
+          const hasTransparentNeighbour =
+            (x > 0     && transparent[y * w + (x - 1)]) ||
+            (x < w - 1 && transparent[y * w + (x + 1)]) ||
+            (y > 0     && transparent[(y - 1) * w + x]) ||
+            (y < h - 1 && transparent[(y + 1) * w + x]);
+          if (hasTransparentNeighbour) {
+            data[idx + 3] = 0;
+            removed++;
+          }
         }
       }
     }
