@@ -7,15 +7,17 @@ import { GameState } from '../types/game';
 interface Props {
   state: GameState;
   bestScore: number;
+  goldEarned: number;
+  totalGold: number;
   onRestart: () => void;
-  onTitle: () => void;
+  onHome: () => void;
 }
 
-export default function GameOverScreen({ state, bestScore, onRestart, onTitle }: Props) {
+export default function GameOverScreen({ state, bestScore, goldEarned, totalGold, onRestart, onHome }: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
-  const isNewBest = state.score >= bestScore;
+  const isNewBest = state.score >= bestScore && state.score > 0;
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(40)).current;
@@ -81,6 +83,21 @@ export default function GameOverScreen({ state, bestScore, onRestart, onTitle }:
             </View>
           </View>
 
+          {/* Gold Reward */}
+          <View style={styles.goldCard}>
+            <View style={styles.goldRow}>
+              <Text style={styles.goldLabel}>GOLD EARNED</Text>
+              <View style={styles.goldEarned}>
+                <Text style={styles.goldEarnedIcon}>🪙</Text>
+                <Text style={styles.goldEarnedText}>+{goldEarned}</Text>
+              </View>
+            </View>
+            <View style={styles.goldRow}>
+              <Text style={styles.goldLabel}>TOTAL GOLD</Text>
+              <Text style={styles.goldTotal}>{totalGold.toLocaleString()} 🪙</Text>
+            </View>
+          </View>
+
           {/* Weapons used */}
           <View style={styles.weaponsSection}>
             <Text style={styles.weaponsSectionLabel}>WEAPONS</Text>
@@ -109,7 +126,7 @@ export default function GameOverScreen({ state, bestScore, onRestart, onTitle }:
             <Text style={styles.restartText}>PLAY AGAIN</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.titleButton} onPress={onTitle} activeOpacity={0.85}>
+          <TouchableOpacity style={styles.titleButton} onPress={onHome} activeOpacity={0.85}>
             <Text style={styles.titleButtonText}>Main Menu</Text>
           </TouchableOpacity>
         </Animated.View>
@@ -136,7 +153,7 @@ const styles = StyleSheet.create({
   },
   header: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   deathIcon: {
     width: 64,
@@ -174,7 +191,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.08)',
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 12,
   },
   newBestBanner: {
     backgroundColor: colors.gold + '22',
@@ -195,7 +212,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
+    paddingVertical: 7,
   },
   statLabel: {
     color: colors.textSecondary,
@@ -215,9 +232,48 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: 'rgba(255,255,255,0.06)',
   },
+  goldCard: {
+    width: '100%',
+    backgroundColor: 'rgba(255,221,0,0.06)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,221,0,0.2)',
+    padding: 14,
+    marginBottom: 12,
+    gap: 8,
+  },
+  goldRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  goldLabel: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontFamily: 'Inter_600SemiBold',
+    letterSpacing: 0.5,
+  },
+  goldEarned: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  goldEarnedIcon: {
+    fontSize: 14,
+  },
+  goldEarnedText: {
+    color: colors.gold,
+    fontSize: 18,
+    fontFamily: 'Inter_700Bold',
+  },
+  goldTotal: {
+    color: colors.gold,
+    fontSize: 14,
+    fontFamily: 'Inter_600SemiBold',
+  },
   weaponsSection: {
     width: '100%',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   weaponsSectionLabel: {
     color: colors.textMuted,

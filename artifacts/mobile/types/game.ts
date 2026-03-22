@@ -123,6 +123,7 @@ export interface GameState {
     armor: number;
     magnetRadius: number;
     hpRegenRate: number;
+    xpMultiplier: number;
     passives: PassiveType[];
   };
   enemies: Enemy[];
@@ -141,7 +142,7 @@ export interface GameState {
   walkTime: number;
   score: number;
   damageShake: number;
-  phase: 'playing' | 'boss' | 'upgrade' | 'gameover' | 'title';
+  phase: 'playing' | 'boss' | 'upgrade' | 'gameover' | 'title' | 'home';
   upgradeChoices: UpgradeOption[];
   paused: boolean;
 }

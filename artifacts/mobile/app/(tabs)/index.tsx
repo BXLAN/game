@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GameState, Vec2, UpgradeOption } from '../../types/game';
@@ -21,8 +20,10 @@ import Joystick from '../../components/Joystick';
 import UpgradeScreen from '../../components/UpgradeScreen';
 import WaveBanner from '../../components/WaveBanner';
 import BossBanner from '../../components/BossBanner';
-import TitleScreen from '../../components/TitleScreen';
+import HomeScreen from '../../components/HomeScreen';
 import GameOverScreen from '../../components/GameOverScreen';
+import { usePlayerProfile, computeEquippedBuffs } from '../../hooks/usePlayerProfile';
+import { ITEMS_CATALOG } from '../../data/items';
 
 function getSpawnConfig(wave: number) {
   const count = Math.min(3 + wave, 14);
@@ -34,12 +35,16 @@ export default function GameScreen() {
   const { width: screenW, height: screenH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [gameState, setGameState] = useState<GameState>(() => ({
-    ...initGame(), phase: 'title',
+    ...initGame(), phase: 'home',
   }));
-  const [bestScore, setBestScore] = useState(0);
   const [showWaveBanner, setShowWaveBanner] = useState(false);
   const [waveBannerWave, setWaveBannerWave] = useState(1);
   const [showBossBanner, setShowBossBanner] = useState(false);
+  const [lastGoldEarned, setLastGoldEarned] = useState(0);
+
+  const { profile, settings, loaded, equipItem, unequipItem, spendGold, recordRunResult, saveSettings } = usePlayerProfile();
+  const soundEnabled = settings.soundEnabled;
+  const hapticsEnabled = settings.hapticsEnabled;
 
   const gameStateRef = useRef<GameState>(gameState);
   const joystickRef = useRef<Vec2>({ x: 0, y: 0 });
@@ -47,19 +52,14 @@ export default function GameScreen() {
   const lastTickRef = useRef<number>(0);
   const rafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const spawnIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const lastBannerWaveRef = useRef(1); // starts at 1 so wave-1 level-ups never trigger banner
+  const lastBannerWaveRef = useRef(1);
   const isRunningRef = useRef(false);
-  const prevPhaseRef = useRef<string>('title');
+  const prevPhaseRef = useRef<string>('home');
+  const runResultRecordedRef = useRef(false);
 
   useEffect(() => {
     gameStateRef.current = gameState;
   }, [gameState]);
-
-  useEffect(() => {
-    AsyncStorage.getItem('ks_best_score').then(val => {
-      if (val) setBestScore(parseInt(val, 10));
-    });
-  }, []);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', nextState => {
@@ -72,7 +72,6 @@ export default function GameScreen() {
     return () => sub.remove();
   }, []);
 
-  // Show wave banner when a new wave begins; show boss banner when entering boss phase
   useEffect(() => {
     const prev = prevPhaseRef.current;
     if (
@@ -90,30 +89,29 @@ export default function GameScreen() {
     prevPhaseRef.current = gameState.phase;
   }, [gameState.phase, gameState.wave]);
 
-  // Haptics: phase transition effects — useEffect guarantees exactly one call per change
-  const hapticPhaseRef = useRef<GameState['phase']>('title');
+  const hapticPhaseRef = useRef<GameState['phase']>('home');
   useEffect(() => {
     const prev = hapticPhaseRef.current;
     hapticPhaseRef.current = gameState.phase;
-    if (Platform.OS === 'web') return;
+    if (!hapticsEnabled || Platform.OS === 'web') return;
     if (gameState.phase === 'upgrade' && prev !== 'upgrade') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     if (gameState.phase === 'gameover' && prev !== 'gameover') {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     }
-  }, [gameState.phase]);
+  }, [gameState.phase, hapticsEnabled]);
 
-  // Haptics: damage — fires when invincibility activates (0 → positive)
   const prevInvincibleRef = useRef(0);
   useEffect(() => {
+    if (!hapticsEnabled) return;
     if (gameState.player.invincibleTimer > 0 && prevInvincibleRef.current <= 0) {
       if (Platform.OS !== 'web') {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
     }
     prevInvincibleRef.current = gameState.player.invincibleTimer;
-  }, [gameState.player.invincibleTimer]);
+  }, [gameState.player.invincibleTimer, hapticsEnabled]);
 
   const stopAll = useCallback(() => {
     isRunningRef.current = false;
@@ -175,7 +173,6 @@ export default function GameScreen() {
 
       const next = tickGame(prev, dt, joystickRef.current, weaponCooldownsRef);
 
-      // Detect transition into boss phase — spawn boss alongside remaining enemies
       if (prev.phase === 'playing' && next.phase === 'boss') {
         const bossState = spawnBoss(next);
         bossPhaseStarted = true;
@@ -185,16 +182,11 @@ export default function GameScreen() {
 
       if (next.phase === 'gameover') {
         isRunningRef.current = false;
-        if (next.score > bestScore) {
-          setBestScore(next.score);
-          AsyncStorage.setItem('ks_best_score', String(next.score));
-        }
       }
 
       return next;
     });
 
-    // Start reduced boss-phase spawning outside the state updater
     if (bossPhaseStarted) {
       startBossPhaseSpawning(bossWave);
     }
@@ -202,7 +194,7 @@ export default function GameScreen() {
     if (isRunningRef.current) {
       rafRef.current = requestAnimationFrame(gameLoop);
     }
-  }, [bestScore, startBossPhaseSpawning]);
+  }, [startBossPhaseSpawning]);
 
   const startGame = useCallback(() => {
     stopAll();
@@ -211,17 +203,20 @@ export default function GameScreen() {
     lastTickRef.current = 0;
     prevPhaseRef.current = 'playing';
     lastBannerWaveRef.current = 1;
+    runResultRecordedRef.current = false;
     setShowWaveBanner(false);
     setShowBossBanner(false);
+    setLastGoldEarned(0);
 
-    const fresh = initGame();
+    const buffs = computeEquippedBuffs(profile.equippedItemIds, ITEMS_CATALOG);
+    const fresh = initGame(buffs);
     gameStateRef.current = fresh;
     setGameState(fresh);
 
     isRunningRef.current = true;
     rafRef.current = requestAnimationFrame(gameLoop);
     startSpawning(1);
-  }, [stopAll, gameLoop, startSpawning]);
+  }, [stopAll, gameLoop, startSpawning, profile.equippedItemIds]);
 
   const handleUpgradeSelect = useCallback((choice: UpgradeOption) => {
     setGameState(prev => {
@@ -256,9 +251,17 @@ export default function GameScreen() {
     }
   }, [gameState.wave, gameState.phase, startSpawning]);
 
+  // Record run result once when game over
+  useEffect(() => {
+    if (gameState.phase === 'gameover' && !runResultRecordedRef.current) {
+      runResultRecordedRef.current = true;
+      const earned = recordRunResult(gameState.score, gameState.kills);
+      setLastGoldEarned(earned);
+    }
+  }, [gameState.phase, gameState.score, gameState.kills, recordRunResult]);
+
   const bottomInset = Platform.OS === 'web' ? 44 : (insets.bottom || 0) + 16;
 
-  // Shake offset — computed each render from damageShake value
   const shakeX = gameState.damageShake > 0.5
     ? (Math.random() - 0.5) * gameState.damageShake
     : 0;
@@ -266,30 +269,45 @@ export default function GameScreen() {
     ? (Math.random() - 0.5) * gameState.damageShake
     : 0;
 
-  if (gameState.phase === 'title') {
-    return <TitleScreen bestScore={bestScore} onStart={startGame} />;
+  if (gameState.phase === 'home' || gameState.phase === 'title') {
+    if (!loaded) {
+      return <View style={{ flex: 1, backgroundColor: '#0a0810' }} />;
+    }
+    return (
+      <HomeScreen
+        profile={profile}
+        onFight={startGame}
+        onEquip={equipItem}
+        onUnequip={unequipItem}
+        onBuy={spendGold}
+        soundEnabled={soundEnabled}
+        hapticsEnabled={hapticsEnabled}
+        onToggleSound={() => saveSettings({ ...settings, soundEnabled: !soundEnabled })}
+        onToggleHaptics={() => saveSettings({ ...settings, hapticsEnabled: !hapticsEnabled })}
+      />
+    );
   }
 
   if (gameState.phase === 'gameover') {
     return (
       <GameOverScreen
         state={gameState}
-        bestScore={bestScore}
+        bestScore={profile.bestScore}
+        goldEarned={lastGoldEarned}
+        totalGold={profile.gold}
         onRestart={startGame}
-        onTitle={() => setGameState(prev => ({ ...prev, phase: 'title' }))}
+        onHome={() => setGameState(prev => ({ ...prev, phase: 'home' }))}
       />
     );
   }
 
   const isDamaged = gameState.player.invincibleTimer > 0;
-  // Vignette fades as invincibility timer winds down (bright on hit, fades to nothing)
   const vignetteOpacity = isDamaged
     ? Math.min(1, gameState.player.invincibleTimer / 250)
     : 0;
 
   return (
     <View style={[styles.root, { width: screenW, height: screenH }]}>
-      {/* Game canvas with screen shake */}
       <View
         style={[
           StyleSheet.absoluteFill,
@@ -302,7 +320,6 @@ export default function GameScreen() {
         <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
       </View>
 
-      {/* Damage vignette — radial gradient edge flash, fades with invincibility */}
       {vignetteOpacity > 0 && (
         <View style={[StyleSheet.absoluteFill, { opacity: vignetteOpacity, pointerEvents: 'none' }]}>
           <Svg width={screenW} height={screenH} style={StyleSheet.absoluteFill}>
@@ -317,25 +334,21 @@ export default function GameScreen() {
         </View>
       )}
 
-      {/* HUD — non-interactive */}
       <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
         <HUD state={gameState} />
       </View>
 
-      {/* Wave Banner */}
       <WaveBanner
         wave={waveBannerWave}
         visible={showWaveBanner}
         onDone={() => setShowWaveBanner(false)}
       />
 
-      {/* Boss Banner */}
       <BossBanner
         visible={showBossBanner}
         onDone={() => setShowBossBanner(false)}
       />
 
-      {/* Interactive layer: joystick */}
       {(gameState.phase === 'playing' || gameState.phase === 'boss') && (
         <View
           style={[styles.joystickContainer, { bottom: bottomInset, left: 24, pointerEvents: 'box-none' }]}
@@ -344,7 +357,6 @@ export default function GameScreen() {
         </View>
       )}
 
-      {/* Upgrade overlay */}
       {gameState.phase === 'upgrade' && (
         <View style={StyleSheet.absoluteFill}>
           <UpgradeScreen
@@ -368,5 +380,4 @@ const styles = StyleSheet.create({
   joystickContainer: {
     position: 'absolute',
   },
-
 });

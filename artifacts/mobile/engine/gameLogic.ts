@@ -3,29 +3,50 @@ import {
   Weapon, EnemyType, XpGem, GroundEffect, BossOrb, UpgradeOption, PassiveUpgrade, PassiveType,
 } from '../types/game';
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
+import { StatBuffs } from '../data/items';
 
 const WORLD_W = 1600;
 const WORLD_H = 900;
 
 export { WORLD_W, WORLD_H };
 
-export function initGame(): GameState {
+export function initGame(buffs?: StatBuffs): GameState {
   const startWeapon = createWeapon('chakram');
+
+  const baseMaxHp = 100;
+  const buffedMaxHp = Math.max(1, baseMaxHp + (buffs?.maxHp ?? 0));
+  const startHeal = buffs?.startHeal ?? 0;
+  // startHeal grants temporary overheal (up to 20% above max), representing a consumable flask used at run start
+  const startHp = Math.min(Math.round(buffedMaxHp * 1.2), buffedMaxHp + startHeal);
+  const baseSpeed = 160;
+  const buffedSpeed = baseSpeed * (1 + (buffs?.speed ?? 0));
+
+  const weapons: Weapon[] = [startWeapon];
+  if (buffs?.projectileCount) {
+    const extra = buffs.projectileCount;
+    weapons[0] = { ...weapons[0], count: Math.max(1, weapons[0].count + extra) };
+  }
+  if (buffs?.damageMultiplier) {
+    const mult = 1 + buffs.damageMultiplier;
+    weapons[0] = { ...weapons[0], damage: Math.round(weapons[0].damage * mult) };
+  }
+
   return {
     player: {
       pos: { x: WORLD_W / 2, y: WORLD_H / 2 },
       vel: { x: 0, y: 0 },
-      hp: 100,
-      maxHp: 100,
-      speed: 160,
+      hp: startHp,
+      maxHp: buffedMaxHp,
+      speed: buffedSpeed,
       facing: 0,
       xp: 0,
       xpToNext: 50,
       level: 1,
       invincibleTimer: 0,
-      armor: 0,
+      armor: buffs?.armor ?? 0,
       magnetRadius: 80,
-      hpRegenRate: 0,
+      hpRegenRate: buffs?.hpRegenRate ?? 0,
+      xpMultiplier: 1 + (buffs?.xpMultiplier ?? 0),
       passives: [],
     },
     enemies: [],
@@ -35,7 +56,7 @@ export function initGame(): GameState {
     groundEffects: [],
     damageNumbers: [],
     particles: [],
-    weapons: [startWeapon],
+    weapons,
     kills: 0,
     wave: 1,
     waveTimer: 45000,
@@ -668,7 +689,7 @@ export function tickGame(
     .filter(gem => {
       // Collect if close enough
       if (dist(gem.pos, s.player.pos) < 20) {
-        xpGained += gem.value;
+        xpGained += gem.value * (s.player.xpMultiplier ?? 1);
         return false;
       }
       return gem.age < 15000; // expire after 15s
