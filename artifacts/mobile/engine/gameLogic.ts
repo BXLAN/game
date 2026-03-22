@@ -839,29 +839,31 @@ export function tickGame(
   let waveTimer = s.waveTimer;
   let waveType = s.waveType;
 
-  if (shouldUpgrade) {
-    const choices = pickUpgradeChoices(s.weapons, s.player.passives);
-    if (choices.length > 0) {
-      newPhase = 'upgrade';
-      upgradeChoices = choices;
-    }
-  } else if (s.phase === 'playing' && s.waveTimer <= 0) {
-    newPhase = 'boss';
-  } else if (s.phase === 'boss') {
+  // Boss death is checked FIRST so the wave always advances even if the player
+  // simultaneously levelled up (shouldUpgrade) from boss XP drops.
+  let bossJustDied = false;
+  if (s.phase === 'boss') {
     const bossAlive = newEnemies.some(e => e.isBoss);
     if (!bossAlive) {
+      bossJustDied = true;
       newBossOrbs = [];
       wave = s.wave + 1;
       waveTimer = 45000 + wave * 5000;
       waveType = selectWaveType(wave);
-      const choices = pickUpgradeChoices(s.weapons, s.player.passives);
-      if (choices.length > 0) {
-        newPhase = 'upgrade';
-        upgradeChoices = choices;
-      } else {
-        newPhase = 'playing';
-      }
     }
+  }
+
+  if (shouldUpgrade || bossJustDied) {
+    // Always offer an upgrade after boss kill or level-up
+    const choices = pickUpgradeChoices(s.weapons, s.player.passives);
+    if (choices.length > 0) {
+      newPhase = 'upgrade';
+      upgradeChoices = choices;
+    } else {
+      newPhase = 'playing';
+    }
+  } else if (s.phase === 'playing' && s.waveTimer <= 0) {
+    newPhase = 'boss';
   }
 
   return {
