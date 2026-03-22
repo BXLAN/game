@@ -28,11 +28,11 @@ import { ITEMS_CATALOG } from '../../data/items';
 function getSpawnConfig(wave: number, waveType: WaveType = 'standard') {
   const cfg = WAVE_TYPE_CONFIGS[waveType];
   // Base count passed to spawnEnemies — spawnEnemies applies countMultiplier internally
-  const count = Math.min(3 + wave, 14);
+  const count = Math.min(2 + wave, 10);
   // Interval: faster for wave types with higher spawnRateMultiplier
   const interval = Math.round(Math.max(2800 - wave * 200, 1100) / cfg.spawnRateMultiplier);
   // Cap scaled by countMultiplier for wave type pacing
-  const cap = Math.round(80 * cfg.countMultiplier);
+  const cap = Math.round(40 * cfg.countMultiplier);
   return { count, interval, cap };
 }
 

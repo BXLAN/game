@@ -110,6 +110,13 @@ function dist(a: Vec2, b: Vec2): number {
   return Math.sqrt(dx * dx + dy * dy);
 }
 
+// Squared distance — avoids sqrt when only comparing to a threshold
+function distSq(a: Vec2, b: Vec2): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+
 function normalize(v: Vec2): Vec2 {
   const d = Math.sqrt(v.x * v.x + v.y * v.y) || 1;
   return { x: v.x / d, y: v.y / d };
@@ -353,10 +360,10 @@ function createProjectile(
 
 function nearestEnemy(pos: Vec2, enemies: Enemy[]): Enemy | null {
   let best: Enemy | null = null;
-  let bestDist = Infinity;
+  let bestDistSq = Infinity;
   for (const e of enemies) {
-    const d = dist(pos, e.pos);
-    if (d < bestDist) { bestDist = d; best = e; }
+    const dsq = distSq(pos, e.pos);
+    if (dsq < bestDistSq) { bestDistSq = dsq; best = e; }
   }
   return best;
 }
@@ -477,15 +484,17 @@ export function tickGame(
   });
 
   // Heal ripple from shamans: apply HP to nearby enemies — only once per pulse event
-  for (const pulsePos of shamanPulsePositions) {
-    const healAmount = 6 + s.wave * 2;
-    const healRadius = 80;
-    newEnemies = newEnemies.map(other => {
-      if (dist(pulsePos, other.pos) < healRadius) {
-        return { ...other, hp: Math.min(other.maxHp, other.hp + healAmount) };
+  if (shamanPulsePositions.length > 0) {
+    for (const pulsePos of shamanPulsePositions) {
+      const healAmount = 6 + s.wave * 2;
+      const healRadiusSq = 80 * 80;
+      for (let i = 0; i < newEnemies.length; i++) {
+        if (distSq(pulsePos, newEnemies[i].pos) < healRadiusSq) {
+          const other = newEnemies[i];
+          newEnemies[i] = { ...other, hp: Math.min(other.maxHp, other.hp + healAmount) };
+        }
       }
-      return other;
-    });
+    }
   }
 
   // Add boss summons (e.g. Bone Lord summoned skeletons) to enemy list
@@ -561,9 +570,8 @@ export function tickGame(
         newEnemiesAfterHit.push(enemy);
         continue;
       }
-      const d = dist(p.pos, enemy.pos);
       const hitRadius = p.size + enemy.radius;
-      if (d < hitRadius) {
+      if (distSq(p.pos, enemy.pos) < hitRadius * hitRadius) {
         p.hitEnemies.add(enemy.id);
         const crit = Math.random() < 0.15;
         const rawDmg = Math.round(p.damage * (crit ? 2 : 1));
@@ -608,7 +616,7 @@ export function tickGame(
             const gemCount = 2 + Math.floor(Math.random() * 2);
             const gemValue = 8 + s.wave * 2;
             dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
-            spawnParticles(enemy.pos, "#ff8800", 14, newParticles);
+            spawnParticles(enemy.pos, "#ff8800", 6, newParticles);
             newGroundEffects.push({
               id: uid(),
               pos: { ...enemy.pos },
@@ -631,7 +639,7 @@ export function tickGame(
               : enemy.type === "boss" ? "#ff4444"
               : enemy.type === "shaman" ? "#aa44ff"
               : "#cc7744";
-            spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
+            spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 10 : 4, newParticles);
 
             // Boss gold drop: base 50 + 25 per wave, so later bosses reward more
             if (enemy.isBoss) {
@@ -680,7 +688,7 @@ export function tickGame(
 
   if (playerInvincible <= 0) {
     for (const e of newEnemies) {
-      if (dist(s.player.pos, e.pos) < 28 + e.radius) {
+      if (distSq(s.player.pos, e.pos) < (28 + e.radius) * (28 + e.radius)) {
         const isCharging = e.isBoss && e.chargeState === 'charging';
         const isDemonDashing = e.type === 'demon' && e.abilityState === 'dash';
         const rawDmg = isCharging
@@ -699,7 +707,7 @@ export function tickGame(
 
     // Exploder explosion damage
     for (const ep of exploderPositions) {
-      if (dist(s.player.pos, ep) < 60) {
+      if (distSq(s.player.pos, ep) < 3600) {
         const explodeDmg = (10 + s.wave * 3) * (1 - s.player.armor);
         playerHp -= explodeDmg;
         playerInvincible = 600;
@@ -737,7 +745,7 @@ export function tickGame(
   if (playerInvincible <= 0) {
     for (let i = 0; i < newBossOrbs.length; i++) {
       const orb = newBossOrbs[i];
-      if (dist(s.player.pos, orb.pos) < 20) {
+      if (distSq(s.player.pos, orb.pos) < 400) {
         const reduced = orb.damage * (1 - s.player.armor);
         playerHp -= reduced;
         playerInvincible = 400;
@@ -777,7 +785,7 @@ export function tickGame(
       };
     })
     .filter(gem => {
-      if (dist(gem.pos, s.player.pos) < 20) {
+      if (distSq(gem.pos, s.player.pos) < 400) {
         xpGained += gem.value * (s.player.xpMultiplier ?? 1);
         return false;
       }
@@ -1117,7 +1125,7 @@ function tickRegularEnemy(
       // Count nearby goblins
       let nearbyCount = 0;
       for (const other of allEnemies) {
-        if (other.id !== e.id && (other.type === 'goblin' || other.type === 'shaman') && dist(e.pos, other.pos) < 60) {
+        if (other.id !== e.id && (other.type === 'goblin' || other.type === 'shaman') && distSq(e.pos, other.pos) < 3600) {
           nearbyCount++;
         }
       }
@@ -1179,11 +1187,16 @@ function tickRegularEnemy(
     const avoidance: Vec2 = { x: 0, y: 0 };
     for (const other of allEnemies) {
       if (other.id === e.id) continue;
-      const d = dist(e.pos, other.pos);
-      const minDist = e.radius + other.radius;
-      if (d < minDist + 4 && d > 0) {
-        avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
-        avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
+      const adx = e.pos.x - other.pos.x;
+      const ady = e.pos.y - other.pos.y;
+      const minDist = e.radius + other.radius + 4;
+      // AABB fast reject: skip sqrt unless enemies are close enough to overlap
+      if (Math.abs(adx) > minDist || Math.abs(ady) > minDist) continue;
+      const adsq = adx * adx + ady * ady;
+      if (adsq > 0 && adsq < minDist * minDist) {
+        const ad = Math.sqrt(adsq);
+        avoidance.x += adx / ad * 2.5;
+        avoidance.y += ady / ad * 2.5;
       }
     }
     fx = dir.x + avoidance.x;
