@@ -3,9 +3,15 @@ import { View, StyleSheet } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon,
+  Image as SvgImage, ClipPath, Filter, FeColorMatrix,
 } from 'react-native-svg';
+
 import { GameState, Vec2, EnemyType } from '../types/game';
 import { WORLD_W, WORLD_H } from '../engine/gameLogic';
+
+const PLAYER_SHEET = require('../assets/player_sheet.jpeg');
+const SHEET_COLS = 6;
+const SHEET_ROWS = 2;
 
 interface Props {
   state: GameState;
@@ -27,90 +33,65 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
-// --- Player Sprite (top-down pixel art knight/hero with walk cycle + facing rotation) ---
+// --- Player Sprite — real sprite sheet with chroma-key + walk animation ---
+// Sheet layout: 6 cols × 2 rows (top row = walk right, bottom row = walk left)
+// We use top-row frames only and flip scaleX for left-facing.
+const FRAME_DISPLAY_W = 56;
+const FRAME_DISPLAY_H = 72;
+const SHEET_DISPLAY_W = FRAME_DISPLAY_W * SHEET_COLS;
+const SHEET_DISPLAY_H = FRAME_DISPLAY_H * SHEET_ROWS;
+
 function PlayerSprite({
   x, y, invincible, moving, gameTime, facing,
 }: {
   x: number; y: number; invincible: boolean; moving: boolean; gameTime: number; facing: number;
 }) {
   const op = invincible ? 0.45 : 1;
-  const walkCycle = moving ? Math.sin(gameTime * 0.012) : 0;
-  const legL = walkCycle * 5;
-  const legR = -walkCycle * 5;
-  const bodyBob = moving ? Math.abs(walkCycle) * 2 : 0;
-  const deg = (facing * 180 / Math.PI) + 90;
+
+  // Animate through 6 walk frames at 8 fps; hold frame 0 when idle
+  const col = moving ? Math.floor((gameTime / 125) % SHEET_COLS) : 0;
+  const row = 0; // use top row for all movement
+  const imgOffsetX = -FRAME_DISPLAY_W / 2 - col * FRAME_DISPLAY_W;
+  const imgOffsetY = -FRAME_DISPLAY_H / 2 - row * FRAME_DISPLAY_H;
+
+  // Flip sprite horizontally when facing left (cos(facing) < 0)
+  const flipX = Math.cos(facing) < 0 ? -1 : 1;
 
   return (
-    <G x={x} y={y} opacity={op} rotation={deg} origin="0,0">
-      <G y={-bodyBob}>
-        {/* Shadow */}
-        <Ellipse cx={0} cy={22} rx={16} ry={5} fill="rgba(0,0,0,0.45)" />
+    <G x={x} y={y} opacity={op}>
+      {/* Drop shadow */}
+      <Ellipse cx={0} cy={FRAME_DISPLAY_H / 2 - 4} rx={20} ry={6} fill="rgba(0,0,0,0.4)" />
 
-        {/* Legs (walk cycle) */}
-        <Rect x={-8} y={10 + legL} width={7} height={13} fill="#1a66cc" rx={2} />
-        <Rect x={2} y={10 + legR} width={7} height={13} fill="#1a66cc" rx={2} />
-        {/* Boot highlights */}
-        <Rect x={-8} y={20 + legL} width={7} height={3} fill="#2244aa" rx={1} />
-        <Rect x={2} y={20 + legR} width={7} height={3} fill="#2244aa" rx={1} />
+      <Defs>
+        {/* Clip to one frame cell */}
+        <ClipPath id="playerClip">
+          <Rect
+            x={-FRAME_DISPLAY_W / 2}
+            y={-FRAME_DISPLAY_H / 2}
+            width={FRAME_DISPLAY_W}
+            height={FRAME_DISPLAY_H}
+          />
+        </ClipPath>
+        {/* Chroma-key: remove lime-green background (#00FF00)
+            Alpha = 1.5R - 2G + 1.5B + 0.5  →  pure green → 0, skin/grey → ≈1 */}
+        <Filter id="chromaKey">
+          <FeColorMatrix
+            type="matrix"
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.5 -2 1.5 0 0.5"
+          />
+        </Filter>
+      </Defs>
 
-        {/* Cape */}
-        <Path d={`M -12 8 Q -16 20 -12 28 L 12 28 Q 16 20 12 8 Z`} fill="#cc2222" opacity={0.85} />
-        <Path d={`M -10 8 Q -8 18 -10 26 L -6 26 Q -4 18 -6 8 Z`} fill="#ee4444" opacity={0.5} />
-
-        {/* Body / chest plate */}
-        <Rect x={-11} y={-6} width={22} height={17} fill="#2266dd" rx={3} />
-        {/* Chest highlight */}
-        <Rect x={-7} y={-4} width={6} height={8} fill="#4488ff" rx={1} opacity={0.7} />
-        <Rect x={1} y={-4} width={6} height={8} fill="#4488ff" rx={1} opacity={0.7} />
-        {/* Belt buckle */}
-        <Rect x={-11} y={9} width={22} height={4} fill="#ccaa00" rx={1} />
-        <Rect x={-3} y={8} width={6} height={6} fill="#ffdd00" rx={1} />
-
-        {/* Shoulder pads */}
-        <Rect x={-16} y={-8} width={8} height={8} fill="#4488ee" rx={3} />
-        <Rect x={8} y={-8} width={8} height={8} fill="#4488ee" rx={3} />
-        <Rect x={-15} y={-9} width={6} height={3} fill="#88bbff" rx={1} opacity={0.6} />
-        <Rect x={9} y={-9} width={6} height={3} fill="#88bbff" rx={1} opacity={0.6} />
-
-        {/* Arms */}
-        <Rect x={-18} y={-2} width={7} height={12} fill="#2266dd" rx={2} />
-        <Rect x={11} y={-2} width={7} height={12} fill="#2266dd" rx={2} />
-
-        {/* Head */}
-        <Rect x={-9} y={-22} width={18} height={16} fill="#e8c87a" rx={3} />
-        <Rect x={-7} y={-20} width={14} height={12} fill="#d4a855" rx={2} opacity={0.4} />
-
-        {/* Helmet */}
-        <Rect x={-11} y={-30} width={22} height={11} fill="#2266dd" rx={4} />
-        <Rect x={-9} y={-32} width={18} height={6} fill="#3377ee" rx={3} />
-        {/* Plume */}
-        <Rect x={-3} y={-38} width={6} height={10} fill="#ee2222" rx={2} />
-        <Rect x={-2} y={-42} width={4} height={8} fill="#ff5555" rx={2} opacity={0.8} />
-
-        {/* Visor */}
-        <Rect x={-8} y={-22} width={16} height={5} fill="#0055cc" rx={1} />
-        <Rect x={-6} y={-21} width={12} height={3} fill="#44aaff" rx={1} opacity={0.9} />
-        <Rect x={-4} y={-20} width={8} height={2} fill="#aaeeff" rx={1} opacity={0.7} />
-
-        {/* Sword */}
-        <Rect x={14} y={-28} width={4} height={36} fill="#ddddee" rx={1} />
-        <Rect x={9} y={-14} width={14} height={4} fill="#ccaa22" rx={1} />
-        <Rect x={14} y={-32} width={4} height={6} fill="#ffcc44" rx={1} />
-        <Rect x={13} y={-28} width={6} height={36} fill="#88ccff" rx={1} opacity={0.25} />
-
-        {/* Shield */}
-        <Path
-          d={`M -20 -6 L -26 -2 L -26 10 Q -23 18 -20 16 Q -17 18 -14 10 L -14 -2 Z`}
-          fill="#1144aa"
-          stroke="#4488ff"
-          strokeWidth={1.5}
+      {/* Sprite sheet, horizontally flipped for left-facing */}
+      <G scaleX={flipX} clipPath="url(#playerClip)" filter="url(#chromaKey)">
+        <SvgImage
+          href={PLAYER_SHEET}
+          x={imgOffsetX}
+          y={imgOffsetY}
+          width={SHEET_DISPLAY_W}
+          height={SHEET_DISPLAY_H}
+          preserveAspectRatio="none"
         />
-        <Path
-          d={`M -21 -3 L -25 0 L -25 8 Q -23 14 -20 13 Q -17 14 -15 8 L -15 0 Z`}
-          fill="#2255cc"
-          opacity={0.6}
-        />
-        <Rect x={-22} y={2} width={4} height={4} fill="#ffdd00" rx={1} opacity={0.9} />
       </G>
     </G>
   );
