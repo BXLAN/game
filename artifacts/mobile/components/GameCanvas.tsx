@@ -88,7 +88,7 @@ const ARMORED_FRAMES = [
 
 const ARMORED_FRAME_DISPLAY_W = 44;
 const ARMORED_FRAME_DISPLAY_H = Math.round(ARMORED_FRAME_DISPLAY_W * (381 / 175)); // 96
-const ARMORED_STRIDE_COUNT = 5; // frames 1–5 are the step cycle; frames 6–7 are attack poses
+const ARMORED_STRIDE_COUNT = 6; // row-1 frames 1–6 are the step cycle; frame 7 = idle variant
 
 // expo-image handles iOS alpha premultiplication and source-swap correctly:
 // no black fringe, no flicker, no caching stale frames.
