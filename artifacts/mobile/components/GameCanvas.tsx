@@ -8,10 +8,6 @@ import Svg, {
 import { GameState, Vec2, EnemyType } from '../types/game';
 import { WORLD_W, WORLD_H } from '../engine/gameLogic';
 
-const PLAYER_SHEET = require('../assets/player_sheet.jpeg');
-const SHEET_COLS = 6;
-const SHEET_ROWS = 2;
-
 interface Props {
   state: GameState;
   screenW: number;
@@ -32,17 +28,25 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
-// --- Player Sprite — expo-image layer (rendered outside the SVG) ---
-// Sheet: 1260×691 px, 6 cols × 2 rows → natural frame = 210×345 px (ratio ≈ 0.609)
-// Frame is displayed at 56 wide × 92 tall to preserve the natural aspect ratio.
-const SHEET_NATURAL_W = 1260;
-const SHEET_NATURAL_H = 691;
-const NATURAL_FRAME_W = SHEET_NATURAL_W / SHEET_COLS;      // 210
-const NATURAL_FRAME_H = SHEET_NATURAL_H / SHEET_ROWS;      // 345.5
-const FRAME_DISPLAY_W = 56;
-const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (NATURAL_FRAME_H / NATURAL_FRAME_W)); // ~92
-const SHEET_RENDER_W = FRAME_DISPLAY_W * SHEET_COLS;       // 336
-const SHEET_RENDER_H = FRAME_DISPLAY_H * SHEET_ROWS;       // ~184
+// --- Player Sprite — pre-split individual frame images ---
+// The sprite sheet (1260×691, 6 cols × 2 rows) has a 178px black border on the left,
+// so equal 210px divisions were wrong. scripts/extract-frames.js crops the real green
+// content region (x=178..1081, y=6..690) into 6 PNG files of 150×342 px each.
+// Each frame is a standalone Image — no overflow:hidden clipping needed.
+const WALK_FRAMES = [
+  require('../assets/frames/walk_0.png'),
+  require('../assets/frames/walk_1.png'),
+  require('../assets/frames/walk_2.png'),
+  require('../assets/frames/walk_3.png'),
+  require('../assets/frames/walk_4.png'),
+  require('../assets/frames/walk_5.png'),
+] as const;
+
+// Natural frame size after extraction: 150×342 px (ratio ≈ 2.28 tall)
+const FRAME_NATURAL_W = 150;
+const FRAME_NATURAL_H = 342;
+const FRAME_DISPLAY_W = 44;
+const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // 100
 
 // memo: only re-renders when frameIndex, flipX, or invincible change (~8 fps)
 const PlayerRNSprite = memo(function PlayerRNSprite({
@@ -58,23 +62,13 @@ const PlayerRNSprite = memo(function PlayerRNSprite({
         position: 'absolute',
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
         top: screenH / 2 - FRAME_DISPLAY_H * 0.65,
-        width: FRAME_DISPLAY_W,
-        height: FRAME_DISPLAY_H,
-        overflow: 'hidden',
         opacity: invincible ? 0.45 : 1,
         transform: [{ scaleX: flipX }],
       }}
     >
       <Image
-        source={PLAYER_SHEET}
-        resizeMode="stretch"
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: -frameIndex * FRAME_DISPLAY_W,
-          width: SHEET_RENDER_W,
-          height: SHEET_RENDER_H,
-        }}
+        source={WALK_FRAMES[frameIndex]}
+        style={{ width: FRAME_DISPLAY_W, height: FRAME_DISPLAY_H }}
       />
     </View>
   );
@@ -434,7 +428,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const playerVel = state.player.vel;
   const isMoving = Math.abs(playerVel.x) > 0.5 || Math.abs(playerVel.y) > 0.5;
   // Precompute stable scalar props for the sprite — only changes at ~8fps or on direction change
-  const spriteFrameIndex = isMoving ? Math.floor((age / 125) % SHEET_COLS) : 0;
+  const spriteFrameIndex = isMoving ? Math.floor((age / 125) % WALK_FRAMES.length) : 0;
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? -1 : 1;
 
   // Background grass tiles
