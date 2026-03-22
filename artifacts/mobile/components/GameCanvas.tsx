@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useMemo, useRef } from 'react';
+import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon, Image as SvgImage,
@@ -8,71 +8,7 @@ import Svg, {
 import { GameState, Vec2, EnemyType } from '../types/game';
 import { WORLD_W, WORLD_H } from '../engine/gameLogic';
 
-// ---------------------------------------------------------------------------
-// Building definitions — world-space positions matching the isometric map.
-// Each building has:
-//   x, y   — center of the building footprint in world coords
-//   w, h   — total building size (width, height in world px)
-//   baseY  — Y of the building's front/base edge (depth sort key)
-//   frontH — height of the visible front-face overlay
-//   color  — approximate fill color of the front face
-// ---------------------------------------------------------------------------
-interface BuildingDef {
-  id: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  baseY: number;
-  frontH: number;
-  color: string;
-  roofColor: string;
-}
-
-const BUILDINGS: BuildingDef[] = [
-  // Church (large gray building with blue roof, center-top)
-  {
-    id: 'church',
-    x: 800, y: 140,
-    w: 260, h: 220,
-    baseY: 280,
-    frontH: 110,
-    color: '#b8b8c8',
-    roofColor: '#4a7fc1',
-  },
-  // Upper-left house (large red brick house, partially off-left)
-  {
-    id: 'house_ul',
-    x: 115, y: 175,
-    w: 210, h: 170,
-    baseY: 310,
-    frontH: 100,
-    color: '#8c4a3a',
-    roofColor: '#6e3028',
-  },
-  // Middle-left house (red brick, middle-left)
-  {
-    id: 'house_ml',
-    x: 200, y: 360,
-    w: 240, h: 190,
-    baseY: 480,
-    frontH: 110,
-    color: '#8c4a3a',
-    roofColor: '#6e3028',
-  },
-  // Bottom-center house (smaller house, lower area)
-  {
-    id: 'house_bc',
-    x: 430, y: 520,
-    w: 200, h: 160,
-    baseY: 630,
-    frontH: 90,
-    color: '#8c4a3a',
-    roofColor: '#6e3028',
-  },
-];
-
-const MAP_BG = require('../assets/map_background.webp');
+const MAP_BG = require('../assets/map_background.jpg');
 
 interface Props {
   state: GameState;
@@ -104,8 +40,8 @@ const WALK_FRAMES = [
 // Natural frame size after extraction: 150×342 px (ratio ≈ 2.28 tall)
 const FRAME_NATURAL_W = 150;
 const FRAME_NATURAL_H = 342;
-const FRAME_DISPLAY_W = 26;
-const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // ~59
+const FRAME_DISPLAY_W = 44;
+const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // 100
 
 // Frame rate for the walk cycle: one frame every 100 ms = 10 fps
 const WALK_FRAME_MS = 100;
@@ -113,39 +49,41 @@ const WALK_FRAME_MS = 100;
 const WALK_STRIDE_START = 1;
 const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
-// ---------------------------------------------------------------------------
-// PlayerSvgSprite — renders the player inside the SVG so it participates in
-// the Y-depth sort pass alongside enemies and building overlays.
-// x, y are screen-space coordinates of the player center (foot at y).
-// ---------------------------------------------------------------------------
-function PlayerSvgSprite({
-  x, y, frameIndex, flipX, invincible,
+// All 6 frames are rendered stacked at mount (pre-loaded by iOS).
+// Only the active frame is visible — toggling opacity is a native op that
+// always repaints, unlike swapping `source` which iOS can silently cache.
+function PlayerRNSprite({
+  screenW, screenH, frameIndex, flipX, invincible,
 }: {
-  x: number; y: number;
+  screenW: number; screenH: number;
   frameIndex: number; flipX: number; invincible: boolean;
 }) {
-  const imgX = x - FRAME_DISPLAY_W / 2;
-  const imgY = y - FRAME_DISPLAY_H * 0.57;
-  const shadowCy = y + Math.round(FRAME_DISPLAY_H * 0.3);
-
-  // SVG horizontal flip: translate so center stays at x, then scale(-1,1).
-  // transform="translate(2*x, 0) scale(-1, 1)" mirrors around x=0, then shifts cx back.
-  const flipTransform = flipX < 0
-    ? `translate(${2 * x}, 0) scale(-1, 1)`
-    : undefined;
-
   return (
-    <G opacity={invincible ? 0.45 : 1} transform={flipTransform}>
-      <Ellipse cx={x} cy={shadowCy} rx={22} ry={7} fill="rgba(0,0,0,0.4)" />
-      <SvgImage
-        x={imgX}
-        y={imgY}
-        width={FRAME_DISPLAY_W}
-        height={FRAME_DISPLAY_H}
-        href={WALK_FRAMES[frameIndex]}
-        preserveAspectRatio="none"
-      />
-    </G>
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: screenW / 2 - FRAME_DISPLAY_W / 2,
+        top: screenH / 2 - FRAME_DISPLAY_H * 0.57,
+        width: FRAME_DISPLAY_W,
+        height: FRAME_DISPLAY_H,
+        opacity: invincible ? 0.45 : 1,
+        transform: [{ scaleX: flipX }],
+      }}
+    >
+      {WALK_FRAMES.map((frame, i) => (
+        <Image
+          key={i}
+          source={frame}
+          style={{
+            position: 'absolute',
+            width: FRAME_DISPLAY_W,
+            height: FRAME_DISPLAY_H,
+            opacity: i === frameIndex ? 1 : 0,
+          }}
+        />
+      ))}
+    </View>
   );
 }
 
@@ -588,29 +526,6 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const mapX = -camera.x + screenW / 2;
   const mapY = -camera.y + screenH / 2;
 
-  // ---------------------------------------------------------------------------
-  // Unified depth-sorted entity list: player + enemies + building front-face
-  // overlays, all in one pass.
-  // Lower Y = further away = drawn first (rendered behind).
-  // Higher Y = closer = drawn last (rendered in front).
-  // ---------------------------------------------------------------------------
-  type DepthItem =
-    | { kind: 'player'; depthY: number }
-    | { kind: 'enemy'; depthY: number; enemy: typeof state.enemies[number] }
-    | { kind: 'building'; depthY: number; building: BuildingDef };
-
-  const playerDepthY = state.player.pos.y;
-  const depthItems: DepthItem[] = [];
-
-  depthItems.push({ kind: 'player', depthY: playerDepthY });
-  for (const enemy of state.enemies) {
-    depthItems.push({ kind: 'enemy', depthY: enemy.pos.y, enemy });
-  }
-  for (const b of BUILDINGS) {
-    depthItems.push({ kind: 'building', depthY: b.baseY, building: b });
-  }
-  depthItems.sort((a, b) => a.depthY - b.depthY);
-
   return (
     <View style={[styles.container, { width: screenW, height: screenH }]}>
       <Svg
@@ -644,10 +559,10 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           width={WORLD_W}
           height={WORLD_H}
           href={MAP_BG}
-          preserveAspectRatio="xMidYMid meet"
+          preserveAspectRatio="none"
         />
 
-        {/* GROUND EFFECTS (scorch marks) — always below depth-sorted entities */}
+        {/* GROUND EFFECTS (scorch marks) */}
         {state.groundEffects.map(ge => {
           const sc = worldToScreen(ge.pos, camera, screenW, screenH);
           const alpha = ge.life / ge.maxLife;
@@ -662,13 +577,13 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* XP GEMS — always below depth-sorted entities */}
+        {/* XP GEMS */}
         {state.xpGems.map(gem => {
           const sc = worldToScreen(gem.pos, camera, screenW, screenH);
           return <XpGemSprite key={gem.id} x={sc.x} y={sc.y} value={gem.value} />;
         })}
 
-        {/* PARTICLES — always below depth-sorted entities */}
+        {/* PARTICLES */}
         {state.particles.map(p => {
           const sc = worldToScreen(p.pos, camera, screenW, screenH);
           const alpha = Math.max(0, p.life / p.maxLife);
@@ -686,7 +601,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* BOSS ORBS (radial burst projectiles) — below depth-sorted entities */}
+        {/* BOSS ORBS (radial burst projectiles) */}
         {state.bossOrbs.map(orb => {
           const sc = worldToScreen(orb.pos, camera, screenW, screenH);
           const alpha = Math.min(1, orb.life / (orb.maxLife * 0.3));
@@ -699,7 +614,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* PROJECTILES — always below depth-sorted entities */}
+        {/* PROJECTILES */}
         {state.projectiles.map(proj => {
           const sc = worldToScreen(proj.pos, camera, screenW, screenH);
           const projAge = proj.maxLife - proj.life;
@@ -714,121 +629,66 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           return <LightningSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
         })}
 
-        {/* DEPTH-SORTED PASS: player, enemies, and building front-face overlays
-            all rendered together in ascending Y order so closer entities (higher Y)
-            draw on top of farther entities (lower Y). */}
-        {depthItems.map(item => {
-          if (item.kind === 'player') {
-            return (
-              <PlayerSvgSprite
-                key="player"
-                x={screenW / 2}
-                y={screenH / 2}
-                frameIndex={spriteFrameIndex}
-                flipX={spriteFlipX}
-                invincible={state.player.invincibleTimer > 0}
-              />
-            );
-          }
-
-          if (item.kind === 'enemy') {
-            const enemy = item.enemy;
-            const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
-            const isTelegraphing = enemy.isBoss && enemy.telegraphColor != null;
-            const isCharging = enemy.isBoss && enemy.chargeState === 'charging';
-            return (
-              <G key={enemy.id}>
-                {isTelegraphing && (
-                  <Circle
-                    cx={sc.x} cy={sc.y}
-                    r={enemy.radius * 1.55}
-                    fill="none"
-                    stroke={enemy.telegraphColor}
-                    strokeWidth={3}
-                    opacity={0.85}
-                  />
-                )}
-                {isCharging && (
-                  <Circle
-                    cx={sc.x} cy={sc.y}
-                    r={enemy.radius * 1.8}
-                    fill={enemy.telegraphColor ?? '#ffdd00'}
-                    opacity={0.22}
-                  />
-                )}
-                <EnemySprite
-                  x={sc.x} y={sc.y}
-                  hp={enemy.hp} maxHp={enemy.maxHp}
-                  type={enemy.type}
-                  flash={enemy.flashTimer > 0 || isCharging}
-                  radius={enemy.radius}
-                  gameTime={age}
-                />
-              </G>
-            );
-          }
-
-          // kind === 'building': render the building front-face overlay in the
-          // depth-sorted SVG pass. Entities with lower Y than baseY draw behind it.
-          const b = item.building;
-          const sc = worldToScreen({ x: b.x, y: b.baseY }, camera, screenW, screenH);
+        {/* ENEMIES */}
+        {state.enemies.map(enemy => {
+          const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
+          const isTelegraphing = enemy.isBoss && enemy.telegraphColor != null;
+          const isCharging = enemy.isBoss && enemy.chargeState === 'charging';
           return (
-            <G key={`bldg_${b.id}`}>
-              <Rect
-                x={sc.x - b.w / 2}
-                y={sc.y - b.frontH}
-                width={b.w}
-                height={b.frontH}
-                fill={b.color}
-                rx={2}
-              />
-              <Rect
-                x={sc.x - b.w / 2}
-                y={sc.y - b.frontH}
-                width={b.w}
-                height={b.frontH * 0.18}
-                fill={b.roofColor}
-                opacity={0.85}
-              />
-              <Rect
-                x={sc.x - b.w / 2 + b.w * 0.1}
-                y={sc.y - b.frontH + b.frontH * 0.3}
-                width={b.w * 0.22}
-                height={b.frontH * 0.45}
-                fill="rgba(0,0,0,0.55)"
-                rx={2}
-              />
-              <Rect
-                x={sc.x - b.w / 2 + b.w * 0.68}
-                y={sc.y - b.frontH + b.frontH * 0.3}
-                width={b.w * 0.22}
-                height={b.frontH * 0.45}
-                fill="rgba(0,0,0,0.55)"
-                rx={2}
-              />
-              <Rect
-                x={sc.x - b.w / 2 + b.w * 0.38}
-                y={sc.y - b.frontH + b.frontH * 0.35}
-                width={b.w * 0.24}
-                height={b.frontH * 0.55}
-                fill="rgba(0,0,0,0.65)"
-                rx={2}
-              />
-              <Rect
-                x={sc.x - b.w / 2}
-                y={sc.y - b.frontH}
-                width={b.w}
-                height={b.frontH}
-                fill="none"
-                stroke="rgba(0,0,0,0.3)"
-                strokeWidth={2}
-                rx={2}
+            <G key={enemy.id}>
+              {isTelegraphing && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.55}
+                  fill="none"
+                  stroke={enemy.telegraphColor}
+                  strokeWidth={3}
+                  opacity={0.85}
+                />
+              )}
+              {isCharging && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.8}
+                  fill={enemy.telegraphColor ?? '#ffdd00'}
+                  opacity={0.22}
+                />
+              )}
+              <EnemySprite
+                x={sc.x} y={sc.y}
+                hp={enemy.hp} maxHp={enemy.maxHp}
+                type={enemy.type}
+                flash={enemy.flashTimer > 0 || isCharging}
+                radius={enemy.radius}
+                gameTime={age}
               />
             </G>
           );
         })}
 
-        {/* DAMAGE NUMBERS — guaranteed top layer, always above depth-sorted entities */}
+        {/* BOSS ORBS */}
+        {(state.bossOrbs || []).map(bo => {
+          const sc = worldToScreen(bo.pos, camera, screenW, screenH);
+          const alpha = Math.min(1, bo.life / 400);
+          return (
+            <G key={bo.id}>
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius} fill={`rgba(255,40,220,${alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
+            </G>
+          );
+        })}
+
+        {/* PLAYER shadow — placed at estimated foot position */}
+        <Ellipse
+          cx={screenW / 2}
+          cy={screenH / 2 + Math.round(FRAME_DISPLAY_H * 0.3)}
+          rx={22}
+          ry={7}
+          fill="rgba(0,0,0,0.4)"
+        />
+
+        {/* DAMAGE NUMBERS */}
         {state.damageNumbers.map(dn => {
           const sc = worldToScreen(dn.pos, camera, screenW, screenH);
           const progress = dn.age / dn.maxAge;
@@ -862,6 +722,15 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
       </Svg>
+
+      {/* Player character — frame computed from wall-clock time each RAF tick */}
+      <PlayerRNSprite
+        screenW={screenW}
+        screenH={screenH}
+        frameIndex={spriteFrameIndex}
+        flipX={spriteFlipX}
+        invincible={state.player.invincibleTimer > 0}
+      />
     </View>
   );
 }
