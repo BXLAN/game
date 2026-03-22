@@ -15,22 +15,21 @@ function formatTime(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+const WEAPON_ICONS: Record<string, { symbol: string; bg: string; border: string }> = {
+  chakram: { symbol: '◎', bg: '#003344', border: colors.chakramColor },
+  boomerang: { symbol: '↩', bg: '#220044', border: colors.boomerangColor },
+  withdraw: { symbol: '✦', bg: '#330022', border: colors.withdrawColor },
+  fireball: { symbol: '🔥', bg: '#331100', border: colors.fireballColor },
+  lightning: { symbol: '⚡', bg: '#333300', border: colors.lightningColor },
+};
+
 function WeaponIcon({ type, level }: { type: string; level: number }) {
-  const iconColors: Record<string, string> = {
-    chakram: colors.chakramColor,
-    boomerang: colors.boomerangColor,
-    withdraw: colors.withdrawColor,
-    fireball: colors.fireballColor,
-    lightning: colors.lightningColor,
-  };
-  const col = iconColors[type] || '#fff';
+  const cfg = WEAPON_ICONS[type] || { symbol: '?', bg: '#222', border: '#888' };
   return (
-    <View style={[styles.weaponIcon, { borderColor: col }]}>
-      <View style={[styles.weaponIconInner, { backgroundColor: col + '33' }]}>
-        <View style={[styles.weaponDot, { backgroundColor: col }]} />
-      </View>
+    <View style={[styles.weaponIcon, { borderColor: cfg.border, backgroundColor: cfg.bg }]}>
+      <Text style={[styles.weaponSymbol, { color: cfg.border }]}>{cfg.symbol}</Text>
       {level > 1 && (
-        <View style={styles.weaponLevel}>
+        <View style={[styles.weaponLevel, { backgroundColor: cfg.border + 'cc' }]}>
           <Text style={styles.weaponLevelText}>{level}</Text>
         </View>
       )}
@@ -71,10 +70,14 @@ export default function HUD({ state }: Props) {
   const boss = state.enemies.find(e => e.isBoss);
   const bossHpPct = boss ? boss.hp / boss.maxHp : 0;
 
-  const bossBarWidth: DimensionValue = `${Math.max(0, bossHpPct * 100)}%`;
-  const hpBarWidth: DimensionValue = `${Math.max(0, hpPct * 100)}%`;
-  const waveBarWidth: DimensionValue = `${Math.max(0, wavePct * 100)}%`;
-  const xpBarWidth: DimensionValue = `${Math.max(0, xpPct * 100)}%`;
+  const bossBarWidth: DimensionValue = `${Math.max(0, bossHpPct * 100)}%` as any;
+  const hpBarWidth: DimensionValue = `${Math.max(0, hpPct * 100)}%` as any;
+  const waveBarWidth: DimensionValue = `${Math.max(0, wavePct * 100)}%` as any;
+  const xpBarWidth: DimensionValue = `${Math.max(0, xpPct * 100)}%` as any;
+
+  const hpBarColor = hpPct > 0.5 ? colors.healthRed
+    : hpPct > 0.25 ? '#ff8833'
+    : '#ff2255';
 
   return (
     <View style={[styles.hud, { paddingTop: topInset + 4, pointerEvents: 'none' }]}>
@@ -98,7 +101,8 @@ export default function HUD({ state }: Props) {
             <Text style={styles.statValue}>{Math.ceil(state.player.hp)}/{state.player.maxHp}</Text>
           </View>
           <View style={styles.barBg}>
-            <View style={[styles.bar, styles.hpBar, { width: hpBarWidth }]} />
+            <View style={[styles.bar, { width: hpBarWidth, backgroundColor: hpBarColor }]} />
+            <View style={styles.barShine} />
           </View>
         </View>
 
@@ -118,16 +122,19 @@ export default function HUD({ state }: Props) {
       {/* Wave progress bar */}
       <View style={styles.waveBarBg}>
         <View style={[styles.waveBar, { width: waveBarWidth }]} />
+        <View style={styles.waveBarShine} />
       </View>
+      <Text style={styles.waveBarLabel}>WAVE PROGRESS</Text>
 
       {/* XP bar */}
       <View style={styles.xpBarBg}>
         <View style={[styles.xpBar, { width: xpBarWidth }]} />
+        <View style={styles.xpBarShine} />
       </View>
 
-      {/* Level */}
+      {/* Level badge */}
       <View style={styles.levelBadge}>
-        <Text style={styles.levelText}>Lv{state.player.level}</Text>
+        <Text style={styles.levelText}>LV{state.player.level}</Text>
       </View>
 
       {/* Weapons + passives row */}
@@ -150,7 +157,7 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
   },
   bossBarContainer: {
     flexDirection: 'row',
@@ -196,7 +203,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    marginBottom: 5,
   },
   statContainer: {
     flex: 1,
@@ -205,34 +212,43 @@ const styles = StyleSheet.create({
   statLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 3,
+    marginBottom: 4,
   },
   heartIcon: {
-    width: 10,
-    height: 10,
+    width: 11,
+    height: 11,
     backgroundColor: colors.healthRed,
     borderRadius: 2,
-    marginRight: 4,
+    marginRight: 5,
+    borderWidth: 1,
+    borderColor: '#ff8888',
   },
   statValue: {
     color: colors.text,
     fontSize: 12,
-    fontFamily: 'Inter_600SemiBold',
+    fontFamily: 'Inter_700Bold',
   },
   barBg: {
-    height: 8,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    borderRadius: 4,
+    height: 10,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    borderRadius: 3,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.18)',
+    position: 'relative',
   },
   bar: {
     height: '100%',
-    borderRadius: 4,
+    borderRadius: 2,
   },
-  hpBar: {
-    backgroundColor: colors.healthRed,
+  barShine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '45%',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 2,
   },
   centerInfo: {
     alignItems: 'center',
@@ -242,11 +258,11 @@ const styles = StyleSheet.create({
     color: colors.gold,
     fontSize: 11,
     fontFamily: 'Inter_700Bold',
-    letterSpacing: 1.5,
+    letterSpacing: 2,
   },
   timerText: {
     color: colors.text,
-    fontSize: 20,
+    fontSize: 22,
     fontFamily: 'Inter_700Bold',
   },
   killsContainer: {
@@ -256,47 +272,79 @@ const styles = StyleSheet.create({
   killsLabel: {
     color: colors.textSecondary,
     fontSize: 10,
-    fontFamily: 'Inter_600SemiBold',
-    letterSpacing: 1,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 1.5,
   },
   killsValue: {
     color: colors.text,
-    fontSize: 20,
+    fontSize: 22,
     fontFamily: 'Inter_700Bold',
   },
   waveBarBg: {
-    height: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 2,
+    height: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 3,
     overflow: 'hidden',
-    marginBottom: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(255,220,0,0.3)',
+    marginBottom: 1,
+    position: 'relative',
   },
   waveBar: {
     height: '100%',
     backgroundColor: colors.gold,
     borderRadius: 2,
   },
+  waveBarShine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '50%',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderRadius: 2,
+  },
+  waveBarLabel: {
+    color: colors.textMuted,
+    fontSize: 7,
+    fontFamily: 'Inter_600SemiBold',
+    letterSpacing: 1.5,
+    textAlign: 'right',
+    marginBottom: 3,
+  },
   xpBarBg: {
-    height: 5,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    height: 7,
+    backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: 3,
     overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(77,136,255,0.3)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(68,136,255,0.4)',
+    position: 'relative',
   },
   xpBar: {
     height: '100%',
     backgroundColor: colors.xpBlue,
-    borderRadius: 3,
+    borderRadius: 2,
+  },
+  xpBarShine: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '50%',
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    borderRadius: 2,
   },
   levelBadge: {
     position: 'absolute',
-    right: 12,
-    bottom: -16,
+    right: 10,
+    bottom: -18,
     backgroundColor: colors.xpBlue,
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: '#88aaff',
   },
   levelText: {
     color: '#fff',
@@ -310,30 +358,34 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   weaponIcon: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     borderRadius: 6,
     borderWidth: 2,
     overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
     position: 'relative',
   },
   weaponIconInner: {
     flex: 1,
+    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  weaponDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
+  weaponSymbol: {
+    fontSize: 18,
+    fontFamily: 'Inter_700Bold',
   },
   weaponLevel: {
     position: 'absolute',
     bottom: 1,
     right: 2,
+    paddingHorizontal: 2,
+    borderRadius: 3,
   },
   weaponLevelText: {
-    color: '#ffd700',
+    color: '#fff',
     fontSize: 9,
     fontFamily: 'Inter_700Bold',
   },

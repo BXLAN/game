@@ -1,56 +1,56 @@
 const colors = {
-  // Game palette - dark desert pixel art theme
-  background: '#1a1208',
-  surface: '#2a1f0f',
-  surfaceSecondary: '#3a2c18',
-  border: '#5a4a2a',
+  // Game palette - vibrant Survivors.io pixel art theme
+  background: '#0d1a0d',
+  surface: '#1a2d1a',
+  surfaceSecondary: '#243624',
+  border: '#3d6b3d',
 
-  // Sand/desert
-  sand: '#c8a464',
-  sandLight: '#e0bc7a',
-  sandDark: '#8c6c3a',
+  // Grass/dungeon environment
+  grass: '#3a7a28',
+  grassLight: '#4d9e35',
+  grassDark: '#2a5c1a',
 
   // UI accents
-  primary: '#4db8ff',
-  primaryDark: '#2a90d4',
-  gold: '#ffd700',
+  primary: '#44ddff',
+  primaryDark: '#00aadd',
+  gold: '#ffdd00',
   goldDark: '#cc9900',
 
   // Health
-  healthRed: '#e63946',
-  healthGreen: '#4caf50',
-  xpBlue: '#3a86ff',
+  healthRed: '#ff3355',
+  healthGreen: '#44ee55',
+  xpBlue: '#4488ff',
 
   // Damage numbers
   damageWhite: '#ffffff',
-  damageCrit: '#ff6b35',
-  damageGold: '#ffd700',
+  damageCrit: '#ff6600',
+  damageGold: '#ffdd00',
 
   // Weapon colors
-  chakramColor: '#00d4ff',
-  boomerangColor: '#9b59b6',
-  withdrawColor: '#e91e63',
-  fireballColor: '#ff6b35',
-  lightningColor: '#ffd700',
+  chakramColor: '#00eeff',
+  boomerangColor: '#aa44ff',
+  withdrawColor: '#ff22aa',
+  fireballColor: '#ff6600',
+  lightningColor: '#ffee00',
 
   // Enemy
-  enemyColor: '#7a3f2a',
+  enemyColor: '#44cc44',
 
   // Text
-  text: '#f0e6d0',
-  textSecondary: '#a09070',
-  textMuted: '#6a5040',
+  text: '#f4fce4',
+  textSecondary: '#88bb88',
+  textMuted: '#558855',
 
   // Upgrade card
-  cardBg: '#2a2040',
-  cardBorder: '#4a3880',
-  cardBorderPhysical: '#888',
-  cardBorderStorm: '#4db8ff',
-  cardBorderArcane: '#e91e63',
+  cardBg: '#1a2a3a',
+  cardBorder: '#335588',
+  cardBorderPhysical: '#aaccaa',
+  cardBorderStorm: '#44ddff',
+  cardBorderArcane: '#ff22aa',
 
   // Overlay
-  overlay: 'rgba(0,0,0,0.85)',
-  overlayLight: 'rgba(0,0,0,0.5)',
+  overlay: 'rgba(0,0,0,0.88)',
+  overlayLight: 'rgba(0,0,0,0.55)',
 };
 
 export default colors;

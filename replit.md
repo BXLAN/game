@@ -91,6 +91,22 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/mobile` (`@workspace/mobile`)
+
+Expo React Native mobile game called **Kingdom Survivors** (Survivors.io-style top-down roguelite).
+
+- Entry: `app/index.tsx`
+- Game engine: `engine/gameLogic.ts` — tick-based game loop, enemy spawning, projectile physics
+- Rendering: `components/GameCanvas.tsx` — SVG-based pixel art sprites rendered via `react-native-svg`
+- HUD: `components/HUD.tsx` — HP/XP bars, wave info, weapon icons
+- Types: `types/game.ts` — GameState, Enemy, Projectile, etc.
+- Constants: `constants/colors.ts` — vibrant Survivors.io-inspired color palette
+
+**Visual style**: Vibrant top-down pixel art (Survivors.io style) with green grass background, distinct enemy types (goblin, skeleton, demon, boss), animated player knight with walk cycle, polished projectile effects, and colorful HUD.
+
+Enemy types: `goblin` (green, chunky), `skeleton` (bone-white with scythe), `demon` (dark red, winged), `boss` (purple, 3-eyed)
+Projectile types: `chakram` (spinning star), `boomerang` (rotating arc), `withdraw` (orbiting pink orb), `fireball` (flame with sparks), `lightning` (bolt shape)
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
