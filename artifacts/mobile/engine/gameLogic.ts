@@ -281,6 +281,7 @@ export function tickGame(
   s.player = {
     ...s.player,
     pos: newPos,
+    vel: { x: joystick.x * pSpeed, y: joystick.y * pSpeed },
     hp: regenHp,
     facing,
     invincibleTimer: Math.max(0, s.player.invincibleTimer - dt),

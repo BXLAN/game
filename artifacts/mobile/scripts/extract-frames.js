@@ -95,6 +95,79 @@ function removeChromaKey(img) {
   }
 }
 
+/**
+ * After chroma-key removal, flood-fill from all 4 edges removing dark pixels
+ * (R < 60 && G < 60 && B < 60) that are within MAX_DEPTH pixels of an edge or
+ * adjacent to an already-transparent pixel. Depth limit prevents eating into
+ * the character's own dark outlines.
+ */
+function removeDarkBorder(img, maxDepth = 3) {
+  const data = img.bitmap.data;
+  const w = img.width;
+  const h = img.height;
+
+  function isDark(r, g, b) {
+    return r < 60 && g < 60 && b < 60;
+  }
+
+  // BFS from each edge pixel that is dark — track depth to cap at maxDepth
+  const visited = new Uint8Array(w * h);
+  const queue = [];
+
+  // Seed queue with dark edge pixels (depth = 0)
+  for (let x = 0; x < w; x++) {
+    for (const y of [0, h - 1]) {
+      const pi = (y * w + x) * 4;
+      if (data[pi + 3] !== 0 && isDark(data[pi], data[pi + 1], data[pi + 2])) {
+        const idx = y * w + x;
+        if (!visited[idx]) {
+          visited[idx] = 1;
+          queue.push({ x, y, depth: 0 });
+        }
+      }
+    }
+  }
+  for (let y = 0; y < h; y++) {
+    for (const x of [0, w - 1]) {
+      const pi = (y * w + x) * 4;
+      if (data[pi + 3] !== 0 && isDark(data[pi], data[pi + 1], data[pi + 2])) {
+        const idx = y * w + x;
+        if (!visited[idx]) {
+          visited[idx] = 1;
+          queue.push({ x, y, depth: 0 });
+        }
+      }
+    }
+  }
+
+  let head = 0;
+  while (head < queue.length) {
+    const { x, y, depth } = queue[head++];
+    const pi = (y * w + x) * 4;
+    data[pi + 3] = 0; // make transparent
+
+    if (depth >= maxDepth) continue;
+
+    const neighbours = [
+      { x: x - 1, y },
+      { x: x + 1, y },
+      { x, y: y - 1 },
+      { x, y: y + 1 },
+    ];
+    for (const n of neighbours) {
+      if (n.x < 0 || n.x >= w || n.y < 0 || n.y >= h) continue;
+      const ni = n.y * w + n.x;
+      if (visited[ni]) continue;
+      const npi = ni * 4;
+      if (data[npi + 3] === 0) continue; // already transparent
+      if (isDark(data[npi], data[npi + 1], data[npi + 2])) {
+        visited[ni] = 1;
+        queue.push({ x: n.x, y: n.y, depth: depth + 1 });
+      }
+    }
+  }
+}
+
 async function main() {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -110,6 +183,7 @@ async function main() {
     });
 
     removeChromaKey(frame);
+    removeDarkBorder(frame, 3);
 
     const outPath = path.join(OUT_DIR, `walk_${col}.png`);
     await frame.write(outPath);
