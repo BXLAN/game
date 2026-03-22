@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatBuffs } from '../data/items';
+import { CostumeId, DEFAULT_COSTUME_ID } from '../data/costumes';
 
 const STORAGE_KEY = 'ks_player_profile_v1';
 const SETTINGS_KEY = 'ks_settings_v1';
@@ -10,6 +11,7 @@ export interface PlayerProfile {
   ownedItemIds: string[];
   equippedItemIds: string[];
   bestScore: number;
+  selectedCostumeId: CostumeId;
 }
 
 export interface PlayerSettings {
@@ -22,6 +24,7 @@ const DEFAULT_PROFILE: PlayerProfile = {
   ownedItemIds: [],
   equippedItemIds: [],
   bestScore: 0,
+  selectedCostumeId: DEFAULT_COSTUME_ID,
 };
 
 const DEFAULT_SETTINGS: PlayerSettings = {
@@ -131,6 +134,10 @@ export function usePlayerProfile() {
     });
   }, [applyAndPersist]);
 
+  const selectCostume = useCallback((id: CostumeId) => {
+    applyAndPersist({ ...profileRef.current, selectedCostumeId: id });
+  }, [applyAndPersist]);
+
   const recordRunResult = useCallback((score: number, kills: number, bossGoldBonus: number = 0) => {
     const scoreKillGold = Math.floor(score / 100) + kills * 2;
     const goldEarned = scoreKillGold + bossGoldBonus;
@@ -152,6 +159,7 @@ export function usePlayerProfile() {
     spendGold,
     equipItem,
     unequipItem,
+    selectCostume,
     recordRunResult,
   };
 }

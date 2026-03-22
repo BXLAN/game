@@ -24,6 +24,7 @@ import HomeScreen from '../../components/HomeScreen';
 import GameOverScreen from '../../components/GameOverScreen';
 import { usePlayerProfile, computeEquippedBuffs } from '../../hooks/usePlayerProfile';
 import { ITEMS_CATALOG } from '../../data/items';
+import { COSTUMES } from '../../data/costumes';
 
 function getSpawnConfig(wave: number, waveType: WaveType = 'standard') {
   const cfg = WAVE_TYPE_CONFIGS[waveType];
@@ -49,7 +50,7 @@ export default function GameScreen() {
   const [showBossWaveType, setShowBossWaveType] = useState<WaveType>('standard');
   const [lastGoldEarned, setLastGoldEarned] = useState(0);
 
-  const { profile, settings, loaded, equipItem, unequipItem, spendGold, recordRunResult, saveSettings } = usePlayerProfile();
+  const { profile, settings, loaded, equipItem, unequipItem, spendGold, selectCostume, recordRunResult, saveSettings } = usePlayerProfile();
   const soundEnabled = settings.soundEnabled;
   const hapticsEnabled = settings.hapticsEnabled;
 
@@ -283,6 +284,10 @@ export default function GameScreen() {
     ? (Math.random() - 0.5) * gameState.damageShake
     : 0;
 
+  const activeCostume = COSTUMES.find(c => c.id === profile.selectedCostumeId);
+  const costumeCol = activeCostume && activeCostume.col >= 0 ? activeCostume.col : undefined;
+  const costumeRow = activeCostume && activeCostume.col >= 0 ? activeCostume.row : undefined;
+
   if (gameState.phase === 'home' || gameState.phase === 'title') {
     if (!loaded) {
       return <View style={{ flex: 1, backgroundColor: '#0a0810' }} />;
@@ -294,6 +299,7 @@ export default function GameScreen() {
         onEquip={equipItem}
         onUnequip={unequipItem}
         onBuy={spendGold}
+        onSelectCostume={selectCostume}
         soundEnabled={soundEnabled}
         hapticsEnabled={hapticsEnabled}
         onToggleSound={() => saveSettings({ ...settings, soundEnabled: !soundEnabled })}
@@ -332,7 +338,13 @@ export default function GameScreen() {
           },
         ]}
       >
-        <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
+        <GameCanvas
+          state={gameState}
+          screenW={screenW}
+          screenH={screenH}
+          costumeCol={costumeCol}
+          costumeRow={costumeRow}
+        />
       </View>
 
       {vignetteOpacity > 0 && (

@@ -8,13 +8,20 @@ import {
   Animated,
   Platform,
   Switch,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import colors from '../constants/colors';
 import { PlayerProfile, computeEquippedBuffs } from '../hooks/usePlayerProfile';
 import { ITEMS_CATALOG, Item } from '../data/items';
+import { COSTUMES, CostumeId, SPRITE_W, SPRITE_H, SHEET_W, SHEET_H } from '../data/costumes';
 import InventoryModal from './InventoryModal';
 import ShopModal from './ShopModal';
+
+const OUTFITS_SHEET = require('../assets/outfits.png');
+const THUMB_W = 42;
+const THUMB_H = Math.round(THUMB_W * (SPRITE_H / SPRITE_W));
+const THUMB_SCALE = THUMB_W / SPRITE_W;
 
 interface Props {
   profile: PlayerProfile;
@@ -22,6 +29,7 @@ interface Props {
   onEquip: (itemId: string) => void;
   onUnequip: (itemId: string) => void;
   onBuy: (itemId: string, cost: number) => boolean;
+  onSelectCostume: (id: CostumeId) => void;
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   onToggleSound: () => void;
@@ -126,6 +134,7 @@ export default function HomeScreen({
   onEquip,
   onUnequip,
   onBuy,
+  onSelectCostume,
   soundEnabled,
   hapticsEnabled,
   onToggleSound,
@@ -240,6 +249,50 @@ export default function HomeScreen({
             ))}
           </View>
           {hasBuffs && <StatBonusRow buffs={buffs} />}
+        </View>
+
+        {/* Costume / Skin Picker */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>SKIN</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={costumeStyles.row}
+          >
+            {COSTUMES.map(costume => {
+              const isSelected = profile.selectedCostumeId === costume.id;
+              return (
+                <TouchableOpacity
+                  key={costume.id}
+                  onPress={() => onSelectCostume(costume.id)}
+                  activeOpacity={0.75}
+                  style={[costumeStyles.cell, isSelected && costumeStyles.cellSelected]}
+                >
+                  {costume.col < 0 ? (
+                    <Text style={costumeStyles.defaultIcon}>🗡️</Text>
+                  ) : (
+                    <View style={costumeStyles.thumbClip}>
+                      <Image
+                        source={OUTFITS_SHEET}
+                        style={{
+                          width: SHEET_W * THUMB_SCALE,
+                          height: SHEET_H * THUMB_SCALE,
+                          position: 'absolute',
+                          left: -(costume.col * SPRITE_W) * THUMB_SCALE,
+                          top: -(costume.row * SPRITE_H) * THUMB_SCALE,
+                        }}
+                        resizeMode="stretch"
+                      />
+                    </View>
+                  )}
+                  <Text style={[costumeStyles.cellName, isSelected && costumeStyles.cellNameSelected]} numberOfLines={1}>
+                    {costume.name}
+                  </Text>
+                  {isSelected && <View style={costumeStyles.selectedDot} />}
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
         </View>
 
         {/* Best score */}
@@ -504,5 +557,60 @@ const styles = StyleSheet.create({
     color: '#000',
     fontSize: 10,
     fontFamily: 'Inter_700Bold',
+  },
+});
+
+const costumeStyles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  cell: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    width: THUMB_W + 12,
+    paddingBottom: 6,
+    paddingTop: 8,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    position: 'relative',
+  },
+  cellSelected: {
+    borderColor: colors.primary,
+    backgroundColor: 'rgba(68,221,255,0.1)',
+  },
+  thumbClip: {
+    width: THUMB_W,
+    height: THUMB_H,
+    overflow: 'hidden',
+    position: 'relative',
+    marginBottom: 4,
+  },
+  defaultIcon: {
+    fontSize: 28,
+    marginBottom: 4,
+  },
+  cellName: {
+    color: colors.textMuted,
+    fontSize: 8,
+    fontFamily: 'Inter_600SemiBold',
+    textAlign: 'center',
+    letterSpacing: 0.3,
+  },
+  cellNameSelected: {
+    color: colors.primary,
+  },
+  selectedDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.primary,
   },
 });
