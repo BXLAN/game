@@ -61,7 +61,7 @@ const PlayerRNSprite = memo(function PlayerRNSprite({
       style={{
         position: 'absolute',
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
-        top: screenH / 2 - FRAME_DISPLAY_H * 0.65,
+        top: screenH / 2 - FRAME_DISPLAY_H * 0.57,
         opacity: invincible ? 0.45 : 1,
         transform: [{ scaleX: flipX }],
       }}
