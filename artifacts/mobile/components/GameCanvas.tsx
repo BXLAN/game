@@ -308,45 +308,49 @@ function FireballSprite({ x, y, age }: { x: number; y: number; age: number }) {
   );
 }
 
-function LightningSprite({ x, y, velX, velY, age }: { x: number; y: number; velX: number; velY: number; age: number }) {
-  const flicker = Math.sin(age * 0.06) > 0 ? 1 : 0.5;
-  const len = 40;
-  const angle = Math.atan2(velY, velX);
+function buildBolt(angle: number, len: number, age: number, seed: number): string {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-
-  // Build a jagged bolt from 0,0 in the direction of travel
-  const segments = 5;
+  const perp = Math.sin(angle + Math.PI / 2);
+  const perpC = Math.cos(angle + Math.PI / 2);
+  const segments = 7;
   const points: string[] = ['0,0'];
   for (let i = 1; i <= segments; i++) {
     const t = i / segments;
-    const jitter = (i < segments) ? (Math.sin(age * 0.1 + i * 1.7) * 8) : 0;
-    const perp = Math.sin(angle + Math.PI / 2);
-    const perpC = Math.cos(angle + Math.PI / 2);
+    const jitter = i < segments
+      ? Math.sin(age * 0.15 + i * 2.3 + seed) * 10
+      : 0;
     const bx = cos * len * t + perpC * jitter;
     const by = sin * len * t + perp * jitter;
     points.push(`${bx.toFixed(1)},${by.toFixed(1)}`);
   }
+  return points.join(' ');
+}
+
+function LightningSprite({ x, y, velX, velY, age }: { x: number; y: number; velX: number; velY: number; age: number }) {
+  const flicker = (Math.sin(age * 0.08) > -0.2) ? 1 : 0.45;
+  const angle = Math.atan2(velY, velX);
+  // Primary bolt forward
+  const primary = buildBolt(angle, 56, age, 0);
+  // Secondary branch at ~30° divergence
+  const branch = buildBolt(angle + 0.55, 32, age, 5);
 
   return (
     <G x={x} y={y} opacity={flicker}>
-      <Circle cx={0} cy={0} r={12} fill="#ffd700" opacity={0.3} />
-      <Polyline
-        points={points.join(' ')}
-        stroke="#ffffaa"
-        strokeWidth={3}
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <Polyline
-        points={points.join(' ')}
-        stroke="#ffd700"
-        strokeWidth={1.5}
-        fill="none"
-        strokeLinecap="round"
-      />
-      <Circle cx={0} cy={0} r={5} fill="#ffffff" />
+      {/* Wide glow halo */}
+      <Circle cx={0} cy={0} r={18} fill="#ffd700" opacity={0.18} />
+      <Circle cx={0} cy={0} r={10} fill="#ffffff" opacity={0.25} />
+      {/* Primary bolt — white outer + gold inner */}
+      <Polyline points={primary} stroke="#fffbd0" strokeWidth={4} fill="none"
+        strokeLinecap="round" strokeLinejoin="round" opacity={0.7} />
+      <Polyline points={primary} stroke="#ffd700" strokeWidth={2.5} fill="none"
+        strokeLinecap="round" strokeLinejoin="round" />
+      {/* Branch bolt suggesting chain jump */}
+      <Polyline points={branch} stroke="#ffd700" strokeWidth={1.5} fill="none"
+        strokeLinecap="round" strokeLinejoin="round" opacity={0.65} />
+      {/* Core spark */}
+      <Circle cx={0} cy={0} r={5.5} fill="#ffffff" />
+      <Circle cx={0} cy={0} r={3} fill="#fff9c4" />
     </G>
   );
 }

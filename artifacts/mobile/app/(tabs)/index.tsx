@@ -234,6 +234,10 @@ export default function GameScreen() {
   }
 
   const isDamaged = gameState.player.invincibleTimer > 0;
+  // Vignette fades as invincibility timer winds down (bright on hit, fades to nothing)
+  const vignetteOpacity = isDamaged
+    ? Math.min(1, gameState.player.invincibleTimer / 250)
+    : 0;
 
   return (
     <View style={[styles.root, { width: screenW, height: screenH }]}>
@@ -250,13 +254,13 @@ export default function GameScreen() {
         <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
       </View>
 
-      {/* Damage vignette overlay */}
-      {isDamaged && (
+      {/* Damage vignette — fades out as invincibility expires */}
+      {vignetteOpacity > 0 && (
         <View
           style={[
             StyleSheet.absoluteFill,
             styles.damageVignette,
-            { pointerEvents: 'none' },
+            { opacity: vignetteOpacity, pointerEvents: 'none' },
           ]}
         />
       )}
