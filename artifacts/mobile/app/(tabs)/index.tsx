@@ -20,6 +20,7 @@ import HUD from '../../components/HUD';
 import Joystick from '../../components/Joystick';
 import UpgradeScreen from '../../components/UpgradeScreen';
 import WaveBanner from '../../components/WaveBanner';
+import BossBanner from '../../components/BossBanner';
 import TitleScreen from '../../components/TitleScreen';
 import GameOverScreen from '../../components/GameOverScreen';
 
@@ -38,6 +39,7 @@ export default function GameScreen() {
   const [bestScore, setBestScore] = useState(0);
   const [showWaveBanner, setShowWaveBanner] = useState(false);
   const [waveBannerWave, setWaveBannerWave] = useState(1);
+  const [showBossBanner, setShowBossBanner] = useState(false);
 
   const gameStateRef = useRef<GameState>(gameState);
   const joystickRef = useRef<Vec2>({ x: 0, y: 0 });
@@ -70,16 +72,20 @@ export default function GameScreen() {
     return () => sub.remove();
   }, []);
 
-  // Show wave banner only when a new wave actually begins (not level-up upgrades)
+  // Show wave banner when a new wave begins; show boss banner when entering boss phase
   useEffect(() => {
+    const prev = prevPhaseRef.current;
     if (
-      prevPhaseRef.current === 'upgrade' &&
+      prev === 'upgrade' &&
       gameState.phase === 'playing' &&
       gameState.wave > lastBannerWaveRef.current
     ) {
       lastBannerWaveRef.current = gameState.wave;
       setWaveBannerWave(gameState.wave);
       setShowWaveBanner(true);
+    }
+    if (prev === 'playing' && gameState.phase === 'boss') {
+      setShowBossBanner(true);
     }
     prevPhaseRef.current = gameState.phase;
   }, [gameState.phase, gameState.wave]);
@@ -121,13 +127,7 @@ export default function GameScreen() {
     if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
     const cfg = getSpawnConfig(wave);
 
-    setGameState(prev => {
-      let s = spawnEnemies(prev, cfg.count + 2);
-      if (wave % 5 === 0) {
-        s = spawnBoss(s);
-      }
-      return s;
-    });
+    setGameState(prev => spawnEnemies(prev, cfg.count + 2));
 
     spawnIntervalRef.current = setInterval(() => {
       const cur = gameStateRef.current;
@@ -150,9 +150,18 @@ export default function GameScreen() {
     lastTickRef.current = now;
 
     setGameState(prev => {
-      if (prev.phase !== 'playing' || prev.paused) return prev;
+      if ((prev.phase !== 'playing' && prev.phase !== 'boss') || prev.paused) return prev;
 
       const next = tickGame(prev, dt, joystickRef.current, weaponCooldownsRef);
+
+      // Detect transition into boss phase — stop spawner and spawn boss
+      if (prev.phase === 'playing' && next.phase === 'boss') {
+        if (spawnIntervalRef.current) {
+          clearInterval(spawnIntervalRef.current);
+          spawnIntervalRef.current = null;
+        }
+        return spawnBoss(next);
+      }
 
       if (next.phase === 'gameover') {
         isRunningRef.current = false;
@@ -178,6 +187,7 @@ export default function GameScreen() {
     prevPhaseRef.current = 'playing';
     lastBannerWaveRef.current = 1;
     setShowWaveBanner(false);
+    setShowBossBanner(false);
 
     const fresh = initGame();
     gameStateRef.current = fresh;
@@ -215,6 +225,9 @@ export default function GameScreen() {
     if (gameState.wave !== prevWaveRef.current && gameState.phase === 'playing') {
       prevWaveRef.current = gameState.wave;
       startSpawning(gameState.wave);
+    }
+    if (gameState.phase === 'playing') {
+      prevWaveRef.current = gameState.wave;
     }
   }, [gameState.wave, gameState.phase, startSpawning]);
 
@@ -291,8 +304,14 @@ export default function GameScreen() {
         onDone={() => setShowWaveBanner(false)}
       />
 
+      {/* Boss Banner */}
+      <BossBanner
+        visible={showBossBanner}
+        onDone={() => setShowBossBanner(false)}
+      />
+
       {/* Interactive layer: joystick */}
-      {gameState.phase === 'playing' && (
+      {(gameState.phase === 'playing' || gameState.phase === 'boss') && (
         <View
           style={[styles.joystickContainer, { bottom: bottomInset, left: 24, pointerEvents: 'box-none' }]}
         >

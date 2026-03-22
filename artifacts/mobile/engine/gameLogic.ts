@@ -137,22 +137,24 @@ export function spawnBoss(state: GameState): GameState {
   const x = Math.max(80, Math.min(WORLD_W - 80, px + Math.cos(angle) * spawnDist));
   const y = Math.max(80, Math.min(WORLD_H - 80, py + Math.sin(angle) * spawnDist));
 
-  const baseHp = (40 + state.wave * 18) * 20;
+  const wave = state.wave;
+  const scaleFactor = 1 + (wave - 1) * 0.35;
+  const baseHp = Math.round((800 + wave * 400) * scaleFactor);
   const boss: Enemy = {
     id: uid(),
     pos: { x, y },
     vel: { x: 0, y: 0 },
     hp: baseHp,
     maxHp: baseHp,
-    speed: 30,
-    damage: 20 + state.wave * 4,
-    radius: 40,
+    speed: 32 + wave * 4,
+    damage: 18 + wave * 6,
+    radius: 40 + Math.min(wave * 3, 30),
     type: 'boss',
     flashTimer: 0,
     isBoss: true,
   };
 
-  return { ...state, enemies: [...state.enemies, boss] };
+  return { ...state, enemies: [boss] };
 }
 
 function createProjectile(
@@ -247,7 +249,7 @@ export function tickGame(
   joystick: Vec2,
   weaponCooldowns: CooldownsRef
 ): GameState {
-  if (state.phase !== 'playing' || state.paused) return state;
+  if ((state.phase !== 'playing' && state.phase !== 'boss') || state.paused) return state;
 
   const s = { ...state };
   s.gameTime += dt;
@@ -561,15 +563,23 @@ export function tickGame(
       upgradeChoices = choices;
     }
     // If no choices (extremely late game), stay in playing phase
-  } else if (s.waveTimer <= 0) {
-    wave = s.wave + 1;
-    waveTimer = 45000 + wave * 5000;
-    const choices = pickUpgradeChoices(s.weapons, s.player.passives);
-    if (choices.length > 0) {
-      newPhase = 'upgrade';
-      upgradeChoices = choices;
-    } else {
-      newPhase = 'playing';
+  } else if (s.phase === 'playing' && s.waveTimer <= 0) {
+    // Wave timer expired — transition to boss phase
+    newPhase = 'boss';
+  } else if (s.phase === 'boss') {
+    // In boss phase: check if the boss was just killed (no boss enemies remain)
+    const bossAlive = newEnemies.some(e => e.isBoss);
+    if (!bossAlive) {
+      // Boss defeated — advance wave and go to upgrade
+      wave = s.wave + 1;
+      waveTimer = 45000 + wave * 5000;
+      const choices = pickUpgradeChoices(s.weapons, s.player.passives);
+      if (choices.length > 0) {
+        newPhase = 'upgrade';
+        upgradeChoices = choices;
+      } else {
+        newPhase = 'playing';
+      }
     }
   }
 

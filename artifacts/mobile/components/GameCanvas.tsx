@@ -195,40 +195,155 @@ function DemonSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; 
 }
 
 function BossSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
-  const pulse = 0.95 + 0.05 * Math.sin(gameTime * 0.006);
-  const bob = Math.sin(gameTime * 0.005) * 4;
-  const wingFlap = Math.sin(gameTime * 0.014) * 12;
-  const bodyCol = flash ? '#ffffff' : '#550055';
-  const darkCol = flash ? '#ffccff' : '#330033';
-  const glowCol = flash ? '#ffffff' : '#ff00ff';
-  const auraCol = flash ? 'rgba(255,200,255,0.25)' : 'rgba(200,0,255,0.2)';
+  const pulse = 0.96 + 0.04 * Math.sin(gameTime * 0.005);
+  const bob = Math.sin(gameTime * 0.004) * 5;
+  const wingFlap = Math.sin(gameTime * 0.012) * 18;
+  const wingFlap2 = Math.sin(gameTime * 0.012 + 0.5) * 10;
+  const runeGlow = 0.6 + 0.4 * Math.sin(gameTime * 0.008);
+
+  const r = radius;
+
+  // Color palette
+  const bodyCol = flash ? '#ffffff' : '#1a0033';
+  const armorCol = flash ? '#ffeeaa' : '#2a1a4a';
+  const armorHighlight = flash ? '#ffffff' : '#4a2a7a';
+  const crownCol = flash ? '#ffffff' : '#cc9900';
+  const crownGlow = flash ? '#ffffff' : '#ffdd44';
+  const runeCol = flash ? '#ffffff' : `rgba(180,60,255,${runeGlow})`;
+  const eyeGlow = flash ? '#ffffff' : '#ff3300';
+  const auraCol = flash ? 'rgba(255,220,255,0.18)' : 'rgba(120,0,200,0.18)';
+  const auraCol2 = flash ? 'rgba(255,200,255,0.10)' : 'rgba(80,0,160,0.12)';
+  const wingCol = flash ? '#ffccff' : '#0d001a';
+  const wingVein = flash ? '#ffffff' : '#6600aa';
+  const fistCol = flash ? '#ffeeaa' : '#3a2800';
+  const fistArmor = flash ? '#ffffff' : '#7a5500';
+
+  // Precompute wing tip positions
+  const wLx = -r * 2.1;
+  const wLy = -r * 0.4 - wingFlap;
+  const wRx = r * 2.1;
+  const wRy = -r * 0.4 - wingFlap;
 
   return (
     <G x={x} y={y + bob} scale={pulse}>
-      <Circle cx={0} cy={0} r={radius * 1.3} fill={auraCol} />
-      <Circle cx={0} cy={0} r={radius * 1.1} fill={auraCol} />
-      <Ellipse cx={0} cy={radius * 0.95} rx={radius * 0.7} ry={radius * 0.22} fill="rgba(0,0,0,0.5)" />
-      <Path d={`M ${-radius * 0.4} ${-radius * 0.1} L ${-radius * 1.3} ${-radius * 0.7 - wingFlap} L ${-radius * 1.1} ${radius * 0.5} L ${-radius * 0.5} ${radius * 0.2} Z`} fill={darkCol} opacity={0.9} />
-      <Path d={`M ${radius * 0.4} ${-radius * 0.1} L ${radius * 1.3} ${-radius * 0.7 - wingFlap} L ${radius * 1.1} ${radius * 0.5} L ${radius * 0.5} ${radius * 0.2} Z`} fill={darkCol} opacity={0.9} />
-      <Line x1={-radius * 0.4} y1={-radius * 0.1} x2={-radius * 1.25} y2={-radius * 0.68 - wingFlap} stroke={glowCol} strokeWidth={2} opacity={0.5} />
-      <Line x1={radius * 0.4} y1={-radius * 0.1} x2={radius * 1.25} y2={-radius * 0.68 - wingFlap} stroke={glowCol} strokeWidth={2} opacity={0.5} />
-      <Ellipse cx={0} cy={radius * 0.15} rx={radius * 0.62} ry={radius * 0.75} fill={bodyCol} />
-      <Ellipse cx={0} cy={radius * 0.1} rx={radius * 0.4} ry={radius * 0.5} fill={darkCol} opacity={0.5} />
-      <Circle cx={0} cy={radius * 0.1} r={radius * 0.22} fill={glowCol} opacity={0.7} />
-      <Circle cx={0} cy={radius * 0.1} r={radius * 0.12} fill="#ffffff" opacity={0.9} />
-      <Ellipse cx={-radius * 0.72} cy={radius * 0.05} rx={radius * 0.22} ry={radius * 0.38} fill={bodyCol} />
-      <Ellipse cx={radius * 0.72} cy={radius * 0.05} rx={radius * 0.22} ry={radius * 0.38} fill={bodyCol} />
-      <Ellipse cx={0} cy={-radius * 0.62} rx={radius * 0.52} ry={radius * 0.48} fill={bodyCol} />
-      <Rect x={-radius * 0.48} y={-radius * 1.1} width={radius * 0.16} height={radius * 0.32} fill={glowCol} rx={2} />
-      <Rect x={-radius * 0.24} y={-radius * 1.2} width={radius * 0.16} height={radius * 0.42} fill={glowCol} rx={2} />
-      <Rect x={radius * 0.08} y={-radius * 1.2} width={radius * 0.16} height={radius * 0.42} fill={glowCol} rx={2} />
-      <Rect x={radius * 0.32} y={-radius * 1.1} width={radius * 0.16} height={radius * 0.32} fill={glowCol} rx={2} />
-      <Ellipse cx={-radius * 0.22} cy={-radius * 0.68} rx={radius * 0.13} ry={radius * 0.14} fill={glowCol} />
-      <Ellipse cx={radius * 0.22} cy={-radius * 0.68} rx={radius * 0.13} ry={radius * 0.14} fill={glowCol} />
-      <Ellipse cx={0} cy={-radius * 0.5} rx={radius * 0.1} ry={radius * 0.11} fill={glowCol} opacity={0.8} />
-      <Ellipse cx={-radius * 0.22} cy={-radius * 0.68} rx={radius * 0.06} ry={radius * 0.07} fill="#fff" opacity={0.95} />
-      <Ellipse cx={radius * 0.22} cy={-radius * 0.68} rx={radius * 0.06} ry={radius * 0.07} fill="#fff" opacity={0.95} />
-      <Ellipse cx={0} cy={-radius * 0.5} rx={radius * 0.05} ry={radius * 0.055} fill="#fff" opacity={0.9} />
+      {/* Dark pulsing aura rings */}
+      <Circle cx={0} cy={0} r={r * 1.9} fill={auraCol2} />
+      <Circle cx={0} cy={0} r={r * 1.55} fill={auraCol} />
+
+      {/* Bat wings — left */}
+      <Path
+        d={`M ${-r * 0.45} ${-r * 0.1}
+            L ${wLx} ${wLy}
+            L ${wLx + r * 0.45} ${r * 0.7}
+            L ${-r * 0.55} ${r * 0.55}
+            Z`}
+        fill={wingCol} opacity={0.93}
+      />
+      {/* Wing membrane segments left */}
+      <Path
+        d={`M ${-r * 0.45} ${-r * 0.1}
+            L ${wLx * 0.7} ${wLy * 0.8 + wingFlap2}
+            L ${-r * 0.55} ${r * 0.55}
+            Z`}
+        fill={wingVein} opacity={0.18}
+      />
+      <Line x1={-r * 0.45} y1={-r * 0.1} x2={wLx} y2={wLy} stroke={wingVein} strokeWidth={r * 0.06} opacity={0.6} />
+      <Line x1={-r * 0.45} y1={-r * 0.1} x2={wLx * 0.6} y2={wLy * 0.55 + wingFlap2 * 0.5} stroke={wingVein} strokeWidth={r * 0.04} opacity={0.45} />
+      <Line x1={-r * 0.45} y1={-r * 0.1} x2={wLx * 0.3} y2={r * 0.4} stroke={wingVein} strokeWidth={r * 0.03} opacity={0.35} />
+
+      {/* Bat wings — right */}
+      <Path
+        d={`M ${r * 0.45} ${-r * 0.1}
+            L ${wRx} ${wRy}
+            L ${wRx - r * 0.45} ${r * 0.7}
+            L ${r * 0.55} ${r * 0.55}
+            Z`}
+        fill={wingCol} opacity={0.93}
+      />
+      <Path
+        d={`M ${r * 0.45} ${-r * 0.1}
+            L ${wRx * 0.7} ${wRy * 0.8 + wingFlap2}
+            L ${r * 0.55} ${r * 0.55}
+            Z`}
+        fill={wingVein} opacity={0.18}
+      />
+      <Line x1={r * 0.45} y1={-r * 0.1} x2={wRx} y2={wRy} stroke={wingVein} strokeWidth={r * 0.06} opacity={0.6} />
+      <Line x1={r * 0.45} y1={-r * 0.1} x2={wRx * 0.6} y2={wRy * 0.55 + wingFlap2 * 0.5} stroke={wingVein} strokeWidth={r * 0.04} opacity={0.45} />
+      <Line x1={r * 0.45} y1={-r * 0.1} x2={wRx * 0.3} y2={r * 0.4} stroke={wingVein} strokeWidth={r * 0.03} opacity={0.35} />
+
+      {/* Ground shadow */}
+      <Ellipse cx={0} cy={r * 1.05} rx={r * 0.75} ry={r * 0.2} fill="rgba(0,0,0,0.55)" />
+
+      {/* Body torso — dark armored */}
+      <Ellipse cx={0} cy={r * 0.2} rx={r * 0.65} ry={r * 0.78} fill={bodyCol} />
+
+      {/* Chest armor plates */}
+      <Path
+        d={`M ${-r * 0.55} ${-r * 0.1} L ${-r * 0.3} ${-r * 0.55} L 0 ${-r * 0.45} L ${r * 0.3} ${-r * 0.55} L ${r * 0.55} ${-r * 0.1} L 0 ${r * 0.15} Z`}
+        fill={armorCol}
+      />
+      <Path
+        d={`M ${-r * 0.42} ${-r * 0.08} L ${-r * 0.22} ${-r * 0.48} L 0 ${-r * 0.4} L ${r * 0.22} ${-r * 0.48} L ${r * 0.42} ${-r * 0.08} L 0 ${r * 0.08} Z`}
+        fill={armorHighlight} opacity={0.7}
+      />
+
+      {/* Runic markings on chest */}
+      <Path d={`M 0 ${-r * 0.3} L ${-r * 0.18} ${-r * 0.1} L ${r * 0.18} ${-r * 0.1} Z`} fill={runeCol} opacity={0.9} />
+      <Line x1={0} y1={-r * 0.3} x2={0} y2={r * 0.08} stroke={runeCol} strokeWidth={r * 0.04} opacity={0.85} />
+      <Line x1={-r * 0.18} y1={-r * 0.1} x2={r * 0.18} y2={-r * 0.1} stroke={runeCol} strokeWidth={r * 0.035} opacity={0.8} />
+      {/* Side runes */}
+      <Path d={`M ${-r * 0.48} ${r * 0.1} L ${-r * 0.38} ${-r * 0.05} L ${-r * 0.28} ${r * 0.1} Z`} fill={runeCol} opacity={0.7} />
+      <Path d={`M ${r * 0.28} ${r * 0.1} L ${r * 0.38} ${-r * 0.05} L ${r * 0.48} ${r * 0.1} Z`} fill={runeCol} opacity={0.7} />
+
+      {/* Shoulder pauldrons */}
+      <Ellipse cx={-r * 0.78} cy={-r * 0.05} rx={r * 0.26} ry={r * 0.2} fill={armorCol} />
+      <Ellipse cx={-r * 0.78} cy={-r * 0.08} rx={r * 0.18} ry={r * 0.13} fill={armorHighlight} opacity={0.6} />
+      <Ellipse cx={r * 0.78} cy={-r * 0.05} rx={r * 0.26} ry={r * 0.2} fill={armorCol} />
+      <Ellipse cx={r * 0.78} cy={-r * 0.08} rx={r * 0.18} ry={r * 0.13} fill={armorHighlight} opacity={0.6} />
+
+      {/* Arms */}
+      <Ellipse cx={-r * 0.82} cy={r * 0.35} rx={r * 0.2} ry={r * 0.35} fill={bodyCol} />
+      <Ellipse cx={r * 0.82} cy={r * 0.35} rx={r * 0.2} ry={r * 0.35} fill={bodyCol} />
+
+      {/* Glowing fist weapons */}
+      <Rect x={-r * 0.97} y={r * 0.58} width={r * 0.34} height={r * 0.3} rx={r * 0.06} fill={fistCol} />
+      <Rect x={-r * 0.94} y={r * 0.56} width={r * 0.28} height={r * 0.12} rx={r * 0.04} fill={fistArmor} />
+      <Rect x={-r * 0.91} y={r * 0.62} width={r * 0.22} height={r * 0.06} rx={r * 0.03} fill={runeCol} opacity={0.9} />
+      <Rect x={r * 0.63} y={r * 0.58} width={r * 0.34} height={r * 0.3} rx={r * 0.06} fill={fistCol} />
+      <Rect x={r * 0.66} y={r * 0.56} width={r * 0.28} height={r * 0.12} rx={r * 0.04} fill={fistArmor} />
+      <Rect x={r * 0.69} y={r * 0.62} width={r * 0.22} height={r * 0.06} rx={r * 0.03} fill={runeCol} opacity={0.9} />
+
+      {/* Head */}
+      <Ellipse cx={0} cy={-r * 0.72} rx={r * 0.5} ry={r * 0.46} fill={bodyCol} />
+      {/* Face armor */}
+      <Ellipse cx={0} cy={-r * 0.74} rx={r * 0.38} ry={r * 0.32} fill={armorCol} opacity={0.85} />
+
+      {/* Crown of horns */}
+      {/* Outer horns */}
+      <Path d={`M ${-r * 0.44} ${-r * 1.0} L ${-r * 0.52} ${-r * 1.52} L ${-r * 0.3} ${-r * 1.0} Z`} fill={crownCol} />
+      <Path d={`M ${r * 0.3} ${-r * 1.0} L ${r * 0.52} ${-r * 1.52} L ${r * 0.44} ${-r * 1.0} Z`} fill={crownCol} />
+      {/* Middle horns */}
+      <Path d={`M ${-r * 0.2} ${-r * 1.02} L ${-r * 0.22} ${-r * 1.62} L ${r * 0.0} ${-r * 1.0} Z`} fill={crownCol} />
+      <Path d={`M ${0} ${-r * 1.0} L ${r * 0.22} ${-r * 1.62} L ${r * 0.2} ${-r * 1.02} Z`} fill={crownCol} />
+      {/* Crown base band */}
+      <Rect x={-r * 0.5} y={-r * 1.08} width={r} height={r * 0.18} rx={r * 0.04} fill={crownCol} />
+      <Rect x={-r * 0.5} y={-r * 1.08} width={r} height={r * 0.07} rx={r * 0.04} fill={crownGlow} opacity={0.7} />
+      {/* Crown gem */}
+      <Ellipse cx={0} cy={-r * 1.02} rx={r * 0.11} ry={r * 0.09} fill={runeCol} opacity={runeGlow} />
+      <Ellipse cx={0} cy={-r * 1.02} rx={r * 0.06} ry={r * 0.05} fill="#ffffff" opacity={0.9} />
+
+      {/* Eyes — glowing red */}
+      <Ellipse cx={-r * 0.2} cy={-r * 0.74} rx={r * 0.13} ry={r * 0.1} fill={eyeGlow} opacity={0.95} />
+      <Ellipse cx={r * 0.2} cy={-r * 0.74} rx={r * 0.13} ry={r * 0.1} fill={eyeGlow} opacity={0.95} />
+      <Ellipse cx={-r * 0.2} cy={-r * 0.74} rx={r * 0.07} ry={r * 0.06} fill="#ff8800" opacity={0.9} />
+      <Ellipse cx={r * 0.2} cy={-r * 0.74} rx={r * 0.07} ry={r * 0.06} fill="#ff8800" opacity={0.9} />
+      <Ellipse cx={-r * 0.2} cy={-r * 0.74} rx={r * 0.03} ry={r * 0.03} fill="#ffffff" opacity={1} />
+      <Ellipse cx={r * 0.2} cy={-r * 0.74} rx={r * 0.03} ry={r * 0.03} fill="#ffffff" opacity={1} />
+
+      {/* Mouth slash */}
+      <Path d={`M ${-r * 0.22} ${-r * 0.54} Q 0 ${-r * 0.46} ${r * 0.22} ${-r * 0.54}`} fill="none" stroke="#ff2200" strokeWidth={r * 0.04} opacity={0.8} />
+      <Line x1={-r * 0.12} y1={-r * 0.52} x2={-r * 0.06} y2={-r * 0.45} stroke="#ff2200" strokeWidth={r * 0.035} opacity={0.7} />
+      <Line x1={r * 0.06} y1={-r * 0.45} x2={r * 0.12} y2={-r * 0.52} stroke="#ff2200" strokeWidth={r * 0.035} opacity={0.7} />
     </G>
   );
 }

@@ -130,7 +130,7 @@ export interface GameState {
   walkTime: number;
   score: number;
   damageShake: number;
-  phase: 'playing' | 'upgrade' | 'gameover' | 'title';
+  phase: 'playing' | 'boss' | 'upgrade' | 'gameover' | 'title';
   upgradeChoices: UpgradeOption[];
   paused: boolean;
 }
