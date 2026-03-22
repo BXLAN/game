@@ -12,7 +12,15 @@
  *     Y:   6..690   (685 px, 2 rows × 342 px each)
  *
  *   This script crops using those corrected bounds, so each output PNG contains
- *   exactly one character pose on a green chroma-key background (150×342 px).
+ *   exactly one character pose on a transparent background (150×342 px).
+ *
+ * CHROMA-KEY REMOVAL:
+ *   The source JPEG has a lime-green chroma-key background. After cropping, each
+ *   pixel with G significantly greater than both R and B is set to alpha=0.
+ *   A two-pass approach handles the source JPEG and JPEG compression fringe:
+ *     Pass 1 — strict: G >= 120 && G > R*1.4 && G > B*1.4
+ *     Pass 2 — fringe: G >= 60 && G > R+20 && G > B+20 AND adjacent to a
+ *                       transparent pixel (catches JPEG compression artefacts)
  *
  * REGENERATING:
  *   pnpm --filter @workspace/mobile extract:frames
@@ -36,6 +44,54 @@ const CONTENT_H = 685;   // 690 - 6 + 1
 const CELL_W = Math.floor(CONTENT_W / COLS);   // 150
 const CELL_H = Math.floor(CONTENT_H / 2);       // 342
 
+function removeChromaKey(img) {
+  const data = img.bitmap.data;
+  const w = img.width;
+  const h = img.height;
+
+  // Pass 1: strict green detection — catches the solid chroma-key area
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    if (g >= 120 && g > r * 1.4 && g > b * 1.4) {
+      data[i + 3] = 0; // fully transparent
+    }
+  }
+
+  // Pass 2: fringe cleanup — JPEG compression creates blended edge pixels
+  // Mark them transparent if they're green-ish AND touch an already-transparent pixel
+  const transparent = new Uint8Array(w * h); // 1 = already transparent after pass 1
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      if (data[idx + 3] === 0) transparent[y * w + x] = 1;
+    }
+  }
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (transparent[y * w + x]) continue; // already transparent
+      const idx = (y * w + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+      if (g >= 60 && g > r + 20 && g > b + 20) {
+        // Check if any neighbour is transparent
+        const nbrs = [
+          x > 0     && transparent[y * w + (x - 1)],
+          x < w - 1 && transparent[y * w + (x + 1)],
+          y > 0     && transparent[(y - 1) * w + x],
+          y < h - 1 && transparent[(y + 1) * w + x],
+        ];
+        if (nbrs.some(Boolean)) {
+          data[idx + 3] = 0;
+        }
+      }
+    }
+  }
+}
+
 async function main() {
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR, { recursive: true });
 
@@ -49,9 +105,12 @@ async function main() {
       w: CELL_W,
       h: CELL_H,
     });
+
+    removeChromaKey(frame);
+
     const outPath = path.join(OUT_DIR, `walk_${col}.png`);
     await frame.write(outPath);
-    console.log(`Wrote walk_${col}.png  (${CELL_W}x${CELL_H})`);
+    console.log(`Wrote walk_${col}.png  (${CELL_W}x${CELL_H}, transparent bg)`);
   }
 
   console.log('Done!');

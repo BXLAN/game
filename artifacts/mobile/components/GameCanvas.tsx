@@ -429,7 +429,8 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const isMoving = Math.abs(playerVel.x) > 0.5 || Math.abs(playerVel.y) > 0.5;
   // Precompute stable scalar props for the sprite — only changes at ~8fps or on direction change
   const spriteFrameIndex = isMoving ? Math.floor((age / 125) % WALK_FRAMES.length) : 0;
-  const spriteFlipX = Math.cos(state.player.facing) < 0 ? -1 : 1;
+  // Sprite frames face LEFT; flip horizontally only when moving right.
+  const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
   // Background grass tiles
   const tiles = useMemo(() => {
