@@ -8,15 +8,16 @@ import {
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Weapon } from '../types/game';
+import { Weapon, PassiveUpgrade, UpgradeOption } from '../types/game';
 import colors from '../constants/colors';
 import { TAG_COLORS } from '../engine/weaponDefs';
 
 interface Props {
-  choices: Weapon[];
+  choices: UpgradeOption[];
   currentWeapons: Weapon[];
+  currentPassives: string[];
   wave: number;
-  onSelect: (weapon: Weapon) => void;
+  onSelect: (choice: UpgradeOption) => void;
 }
 
 function TagBadge({ tag }: { tag: string }) {
@@ -52,7 +53,6 @@ function WeaponCard({
   return (
     <TouchableOpacity onPress={onSelect} activeOpacity={0.85} style={styles.cardWrapper}>
       <View style={[styles.card, { borderColor }]}>
-        {/* Icon area */}
         <View style={[styles.iconArea, { backgroundColor: wColor + '22', borderColor: wColor + '44' }]}>
           <View style={[styles.weaponOrb, { backgroundColor: wColor }]} />
           <View style={[styles.weaponRing, { borderColor: wColor }]} />
@@ -62,8 +62,6 @@ function WeaponCard({
             </View>
           )}
         </View>
-
-        {/* Info */}
         <View style={styles.cardInfo}>
           <View style={styles.cardHeader}>
             <Text style={styles.weaponName}>{weapon.name}</Text>
@@ -90,8 +88,6 @@ function WeaponCard({
             ))}
           </View>
         </View>
-
-        {/* Corner decorations */}
         <View style={[styles.cornerTL, { borderTopColor: borderColor, borderLeftColor: borderColor }]} />
         <View style={[styles.cornerBR, { borderBottomColor: borderColor, borderRightColor: borderColor }]} />
       </View>
@@ -99,11 +95,58 @@ function WeaponCard({
   );
 }
 
-export default function UpgradeScreen({ choices, currentWeapons, wave, onSelect }: Props) {
+function PassiveCard({
+  passive,
+  stacks,
+  onSelect,
+}: {
+  passive: PassiveUpgrade;
+  stacks: number;
+  onSelect: () => void;
+}) {
+  const col = passive.color;
+  return (
+    <TouchableOpacity onPress={onSelect} activeOpacity={0.85} style={styles.cardWrapper}>
+      <View style={[styles.card, { borderColor: col }]}>
+        <View style={[styles.iconArea, { backgroundColor: col + '22', borderColor: col + '55' }]}>
+          <View style={[styles.passiveOrbOuter, { borderColor: col }]} />
+          <View style={[styles.passiveOrbInner, { backgroundColor: col }]} />
+          {stacks > 0 && (
+            <View style={[styles.levelBadge, { backgroundColor: col + 'cc' }]}>
+              <Text style={styles.levelBadgeText}>×{stacks}</Text>
+            </View>
+          )}
+        </View>
+        <View style={styles.cardInfo}>
+          <View style={styles.cardHeader}>
+            <Text style={styles.weaponName}>{passive.name}</Text>
+            <View style={[styles.passiveBadge, { borderColor: col + '88', backgroundColor: col + '22' }]}>
+              <Text style={[styles.passiveBadgeText, { color: col }]}>PASSIVE</Text>
+            </View>
+          </View>
+          <Text style={styles.weaponDesc}>{passive.description}</Text>
+          <View style={styles.tagsRow}>
+            <TagBadge tag="Passive" />
+          </View>
+        </View>
+        <View style={[styles.cornerTL, { borderTopColor: col, borderLeftColor: col }]} />
+        <View style={[styles.cornerBR, { borderBottomColor: col, borderRightColor: col }]} />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+export default function UpgradeScreen({ choices, currentWeapons, currentPassives, wave, onSelect }: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
-  const ownedIds = new Set(currentWeapons.map(w => w.id));
+  const ownedWeaponIds = new Set(currentWeapons.map(w => w.id));
+  const passiveCounts = new Map<string, number>();
+  for (const p of currentPassives) {
+    passiveCounts.set(p, (passiveCounts.get(p) || 0) + 1);
+  }
+
+  const isLevelUp = choices.length > 0;
 
   return (
     <View style={styles.overlay}>
@@ -114,25 +157,37 @@ export default function UpgradeScreen({ choices, currentWeapons, wave, onSelect 
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.waveLabel}>WAVE {wave} COMPLETE</Text>
+          <Text style={styles.waveLabel}>WAVE {wave}</Text>
           <Text style={styles.title}>Choose an Upgrade</Text>
           <View style={styles.divider} />
         </View>
 
-        {/* Weapon cards */}
-        {choices.map((weapon, i) => (
-          <WeaponCard
-            key={`${weapon.id}_${i}`}
-            weapon={weapon}
-            isOwned={ownedIds.has(weapon.id)}
-            onSelect={() => onSelect(weapon)}
-          />
-        ))}
+        {choices.map((choice, i) => {
+          if ('isPassive' in choice) {
+            const passive = choice as PassiveUpgrade;
+            const stacks = passiveCounts.get(passive.id) || 0;
+            return (
+              <PassiveCard
+                key={`${passive.id}_${i}`}
+                passive={passive}
+                stacks={stacks}
+                onSelect={() => onSelect(choice)}
+              />
+            );
+          }
+          const weapon = choice as Weapon;
+          return (
+            <WeaponCard
+              key={`${weapon.id}_${i}`}
+              weapon={weapon}
+              isOwned={ownedWeaponIds.has(weapon.id)}
+              onSelect={() => onSelect(choice)}
+            />
+          );
+        })}
 
-        {/* Skip option */}
-        <TouchableOpacity style={styles.skipButton} onPress={() => onSelect(choices[0])}>
+        <TouchableOpacity style={styles.skipButton} onPress={() => choices[0] && onSelect(choices[0])}>
           <Text style={styles.skipText}>Continue →</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -211,6 +266,20 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     opacity: 0.5,
   },
+  passiveOrbOuter: {
+    position: 'absolute',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    opacity: 0.5,
+  },
+  passiveOrbInner: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    opacity: 0.85,
+  },
   levelBadge: {
     position: 'absolute',
     bottom: 3,
@@ -249,6 +318,17 @@ const styles = StyleSheet.create({
   },
   upgradeBadgeText: {
     color: colors.gold,
+    fontSize: 9,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 1,
+  },
+  passiveBadge: {
+    borderRadius: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderWidth: 1,
+  },
+  passiveBadgeText: {
     fontSize: 9,
     fontFamily: 'Inter_700Bold',
     letterSpacing: 1,

@@ -10,14 +10,15 @@ import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { GameState, Vec2, Weapon } from '../../types/game';
+import { GameState, Vec2, UpgradeOption } from '../../types/game';
 import {
-  initGame, tickGame, spawnEnemies, applyUpgrade,
+  initGame, tickGame, spawnEnemies, spawnBoss, applyUpgrade,
 } from '../../engine/gameLogic';
 import GameCanvas from '../../components/GameCanvas';
 import HUD from '../../components/HUD';
 import Joystick from '../../components/Joystick';
 import UpgradeScreen from '../../components/UpgradeScreen';
+import WaveBanner from '../../components/WaveBanner';
 import TitleScreen from '../../components/TitleScreen';
 import GameOverScreen from '../../components/GameOverScreen';
 
@@ -34,6 +35,8 @@ export default function GameScreen() {
     ...initGame(), phase: 'title',
   }));
   const [bestScore, setBestScore] = useState(0);
+  const [showWaveBanner, setShowWaveBanner] = useState(false);
+  const [waveBannerWave, setWaveBannerWave] = useState(1);
 
   const gameStateRef = useRef<GameState>(gameState);
   const joystickRef = useRef<Vec2>({ x: 0, y: 0 });
@@ -42,6 +45,7 @@ export default function GameScreen() {
   const rafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const spawnIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const isRunningRef = useRef(false);
+  const prevPhaseRef = useRef<string>('title');
 
   useEffect(() => {
     gameStateRef.current = gameState;
@@ -64,6 +68,15 @@ export default function GameScreen() {
     return () => sub.remove();
   }, []);
 
+  // Show wave banner when transitioning from upgrade → playing
+  useEffect(() => {
+    if (prevPhaseRef.current === 'upgrade' && gameState.phase === 'playing') {
+      setWaveBannerWave(gameState.wave);
+      setShowWaveBanner(true);
+    }
+    prevPhaseRef.current = gameState.phase;
+  }, [gameState.phase, gameState.wave]);
+
   const stopAll = useCallback(() => {
     isRunningRef.current = false;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -76,8 +89,13 @@ export default function GameScreen() {
     if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
     const cfg = getSpawnConfig(wave);
 
-    // Initial burst
-    setGameState(prev => spawnEnemies(prev, cfg.count + 2));
+    setGameState(prev => {
+      let s = spawnEnemies(prev, cfg.count + 2);
+      if (wave % 5 === 0) {
+        s = spawnBoss(s);
+      }
+      return s;
+    });
 
     spawnIntervalRef.current = setInterval(() => {
       const cur = gameStateRef.current;
@@ -91,7 +109,6 @@ export default function GameScreen() {
     }, cfg.interval);
   }, []);
 
-  // Game loop — uses ref for state to avoid stale closures
   const gameLoop = useCallback(() => {
     if (!isRunningRef.current) return;
 
@@ -105,7 +122,7 @@ export default function GameScreen() {
 
       const next = tickGame(prev, dt, joystickRef.current, weaponCooldownsRef);
 
-      if (next.phase === 'gameover' && prev.phase !== 'gameover') {
+      if (next.phase === 'gameover') {
         isRunningRef.current = false;
         if (next.score > bestScore) {
           setBestScore(next.score);
@@ -116,9 +133,16 @@ export default function GameScreen() {
         }
       }
 
-      if (next.phase === 'upgrade' && prev.phase !== 'upgrade') {
+      if (next.phase === 'upgrade') {
         if (Platform.OS !== 'web') {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      }
+
+      // Damage haptic
+      if (next.player.invincibleTimer > 0 && prev.player.invincibleTimer <= 0) {
+        if (Platform.OS !== 'web') {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         }
       }
 
@@ -135,6 +159,8 @@ export default function GameScreen() {
     weaponCooldownsRef.current = {};
     joystickRef.current = { x: 0, y: 0 };
     lastTickRef.current = 0;
+    prevPhaseRef.current = 'playing';
+    setShowWaveBanner(false);
 
     const fresh = initGame();
     gameStateRef.current = fresh;
@@ -145,9 +171,9 @@ export default function GameScreen() {
     startSpawning(1);
   }, [stopAll, gameLoop, startSpawning]);
 
-  const handleUpgradeSelect = useCallback((weapon: Weapon) => {
+  const handleUpgradeSelect = useCallback((choice: UpgradeOption) => {
     setGameState(prev => {
-      const next = applyUpgrade(prev, weapon);
+      const next = applyUpgrade(prev, choice);
       if (next.wave !== prev.wave) {
         setTimeout(() => startSpawning(next.wave), 100);
       }
@@ -175,8 +201,15 @@ export default function GameScreen() {
     }
   }, [gameState.wave, gameState.phase, startSpawning]);
 
-  // Bottom inset for joystick
   const bottomInset = Platform.OS === 'web' ? 44 : (insets.bottom || 0) + 16;
+
+  // Shake offset — computed each render from damageShake value
+  const shakeX = gameState.damageShake > 0.5
+    ? (Math.random() - 0.5) * gameState.damageShake
+    : 0;
+  const shakeY = gameState.damageShake > 0.5
+    ? (Math.random() - 0.5) * gameState.damageShake
+    : 0;
 
   if (gameState.phase === 'title') {
     return <TitleScreen bestScore={bestScore} onStart={startGame} />;
@@ -193,17 +226,45 @@ export default function GameScreen() {
     );
   }
 
+  const isDamaged = gameState.player.invincibleTimer > 0;
+
   return (
     <View style={[styles.root, { width: screenW, height: screenH }]}>
-      {/* Game canvas — non-interactive layer */}
-      <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
+      {/* Game canvas with screen shake */}
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            transform: [{ translateX: shakeX }, { translateY: shakeY }],
+            pointerEvents: 'none',
+          },
+        ]}
+      >
         <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
       </View>
+
+      {/* Damage vignette overlay */}
+      {isDamaged && (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.damageVignette,
+            { pointerEvents: 'none' },
+          ]}
+        />
+      )}
 
       {/* HUD — non-interactive */}
       <View style={[StyleSheet.absoluteFill, { pointerEvents: 'none' }]}>
         <HUD state={gameState} />
       </View>
+
+      {/* Wave Banner */}
+      <WaveBanner
+        wave={waveBannerWave}
+        visible={showWaveBanner}
+        onDone={() => setShowWaveBanner(false)}
+      />
 
       {/* Interactive layer: joystick */}
       {gameState.phase === 'playing' && (
@@ -220,6 +281,7 @@ export default function GameScreen() {
           <UpgradeScreen
             choices={gameState.upgradeChoices}
             currentWeapons={gameState.weapons}
+            currentPassives={gameState.player.passives}
             wave={gameState.wave}
             onSelect={handleUpgradeSelect}
           />
@@ -236,5 +298,10 @@ const styles = StyleSheet.create({
   },
   joystickContainer: {
     position: 'absolute',
+  },
+  damageVignette: {
+    borderWidth: 18,
+    borderColor: 'rgba(220, 30, 30, 0.55)',
+    zIndex: 50,
   },
 });

@@ -1,7 +1,9 @@
 export type Vec2 = { x: number; y: number };
 
 export type WeaponType = 'chakram' | 'boomerang' | 'withdraw' | 'fireball' | 'lightning';
-export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy';
+export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy' | 'Passive';
+export type PassiveType = 'speed' | 'hpRegen' | 'armor' | 'magnet';
+export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss';
 
 export interface Weapon {
   id: WeaponType;
@@ -10,12 +12,24 @@ export interface Weapon {
   tags: WeaponTag[];
   damage: number;
   speed: number;
-  cooldown: number; // ms
+  cooldown: number;
   count: number;
   level: number;
   color: string;
   size: number;
 }
+
+export interface PassiveUpgrade {
+  id: PassiveType;
+  name: string;
+  description: string;
+  tags: WeaponTag[];
+  color: string;
+  isPassive: true;
+  level: number;
+}
+
+export type UpgradeOption = Weapon | PassiveUpgrade;
 
 export interface Projectile {
   id: string;
@@ -25,11 +39,11 @@ export interface Projectile {
   damage: number;
   color: string;
   size: number;
-  life: number; // ms remaining
+  life: number;
   maxLife: number;
   pierce: number;
   hitEnemies: Set<string>;
-  returnTarget?: Vec2; // for boomerang
+  returnTarget?: Vec2;
   returning?: boolean;
 }
 
@@ -42,8 +56,26 @@ export interface Enemy {
   speed: number;
   damage: number;
   radius: number;
-  variant: number; // 0-3 for sprite variety
+  type: EnemyType;
   flashTimer: number;
+  isBoss?: boolean;
+}
+
+export interface XpGem {
+  id: string;
+  pos: Vec2;
+  vel: Vec2;
+  value: number;
+  age: number;
+}
+
+export interface GroundEffect {
+  id: string;
+  pos: Vec2;
+  type: 'scorch';
+  life: number;
+  maxLife: number;
+  size: number;
 }
 
 export interface DamageNumber {
@@ -51,7 +83,7 @@ export interface DamageNumber {
   pos: Vec2;
   value: number;
   isCrit: boolean;
-  age: number; // ms
+  age: number;
   maxAge: number;
   color: string;
 }
@@ -73,24 +105,32 @@ export interface GameState {
     hp: number;
     maxHp: number;
     speed: number;
+    facing: number;
     xp: number;
     xpToNext: number;
     level: number;
     invincibleTimer: number;
+    armor: number;
+    magnetRadius: number;
+    hpRegenRate: number;
+    passives: PassiveType[];
   };
   enemies: Enemy[];
   projectiles: Projectile[];
+  xpGems: XpGem[];
+  groundEffects: GroundEffect[];
   damageNumbers: DamageNumber[];
   particles: Particle[];
   weapons: Weapon[];
   kills: number;
   wave: number;
-  waveTimer: number; // ms remaining in wave
+  waveTimer: number;
   waveDuration: number;
-  gameTime: number; // total ms elapsed
+  gameTime: number;
   score: number;
+  damageShake: number;
   phase: 'playing' | 'upgrade' | 'gameover' | 'title';
-  upgradeChoices: Weapon[];
+  upgradeChoices: UpgradeOption[];
   paused: boolean;
 }
 

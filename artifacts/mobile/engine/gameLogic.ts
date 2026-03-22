@@ -1,5 +1,8 @@
-import { GameState, Vec2, Enemy, Projectile, DamageNumber, Particle, Weapon } from '../types/game';
-import { createWeapon, ALL_WEAPON_TYPES } from './weaponDefs';
+import {
+  GameState, Vec2, Enemy, Projectile, DamageNumber, Particle,
+  Weapon, EnemyType, XpGem, GroundEffect, UpgradeOption, PassiveUpgrade, PassiveType,
+} from '../types/game';
+import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 
 const WORLD_W = 1600;
 const WORLD_H = 1600;
@@ -15,13 +18,20 @@ export function initGame(): GameState {
       hp: 100,
       maxHp: 100,
       speed: 160,
+      facing: 0,
       xp: 0,
       xpToNext: 50,
       level: 1,
       invincibleTimer: 0,
+      armor: 0,
+      magnetRadius: 80,
+      hpRegenRate: 0,
+      passives: [],
     },
     enemies: [],
     projectiles: [],
+    xpGems: [],
+    groundEffects: [],
     damageNumbers: [],
     particles: [],
     weapons: [startWeapon],
@@ -31,6 +41,7 @@ export function initGame(): GameState {
     waveDuration: 45000,
     gameTime: 0,
     score: 0,
+    damageShake: 0,
     phase: 'playing',
     upgradeChoices: [],
     paused: false,
@@ -52,6 +63,39 @@ function normalize(v: Vec2): Vec2 {
   return { x: v.x / d, y: v.y / d };
 }
 
+function selectEnemyType(wave: number): EnemyType {
+  const r = Math.random();
+  if (wave >= 4 && r < 0.18) return 'demon';
+  if (wave >= 2 && r < 0.40) return 'skeleton';
+  return 'goblin';
+}
+
+function enemyStatsForType(type: EnemyType, wave: number) {
+  switch (type) {
+    case 'skeleton':
+      return {
+        hp: 20 + wave * 8,
+        speed: 85 + wave * 6,
+        damage: 6 + wave * 1.5,
+        radius: 13,
+      };
+    case 'demon':
+      return {
+        hp: 65 + wave * 22,
+        speed: 38 + wave * 2.5,
+        damage: 14 + wave * 3,
+        radius: 24,
+      };
+    default:
+      return {
+        hp: 30 + wave * 12,
+        speed: 58 + wave * 4,
+        damage: 8 + wave * 2,
+        radius: 17,
+      };
+  }
+}
+
 export function spawnEnemies(state: GameState, count: number): GameState {
   const px = state.player.pos.x;
   const py = state.player.pos.y;
@@ -59,14 +103,13 @@ export function spawnEnemies(state: GameState, count: number): GameState {
 
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const spawnDist = 350 + Math.random() * 100;
+    const spawnDist = 360 + Math.random() * 100;
     const x = Math.max(20, Math.min(WORLD_W - 20, px + Math.cos(angle) * spawnDist));
     const y = Math.max(20, Math.min(WORLD_H - 20, py + Math.sin(angle) * spawnDist));
 
-    const wave = state.wave;
-    const hp = 30 + wave * 12 + Math.random() * 20;
-    const speed = 55 + wave * 4 + Math.random() * 20;
-    const dmg = 8 + wave * 2;
+    const type = selectEnemyType(state.wave);
+    const stats = enemyStatsForType(type, state.wave);
+    const hp = stats.hp + Math.random() * stats.hp * 0.3;
 
     newEnemies.push({
       id: uid(),
@@ -74,15 +117,41 @@ export function spawnEnemies(state: GameState, count: number): GameState {
       vel: { x: 0, y: 0 },
       hp,
       maxHp: hp,
-      speed,
-      damage: dmg,
-      radius: 18,
-      variant: Math.floor(Math.random() * 4),
+      speed: stats.speed,
+      damage: stats.damage,
+      radius: stats.radius,
+      type,
       flashTimer: 0,
     });
   }
 
   return { ...state, enemies: newEnemies };
+}
+
+export function spawnBoss(state: GameState): GameState {
+  const px = state.player.pos.x;
+  const py = state.player.pos.y;
+  const angle = Math.random() * Math.PI * 2;
+  const spawnDist = 420;
+  const x = Math.max(80, Math.min(WORLD_W - 80, px + Math.cos(angle) * spawnDist));
+  const y = Math.max(80, Math.min(WORLD_H - 80, py + Math.sin(angle) * spawnDist));
+
+  const baseHp = (40 + state.wave * 18) * 20;
+  const boss: Enemy = {
+    id: uid(),
+    pos: { x, y },
+    vel: { x: 0, y: 0 },
+    hp: baseHp,
+    maxHp: baseHp,
+    speed: 30,
+    damage: 20 + state.wave * 4,
+    radius: 40,
+    type: 'boss',
+    flashTimer: 0,
+    isBoss: true,
+  };
+
+  return { ...state, enemies: [...state.enemies, boss] };
 }
 
 function createProjectile(
@@ -105,7 +174,7 @@ function createProjectile(
   else if (weapon.id === 'boomerang') pierce = 5;
   else if (weapon.id === 'lightning') pierce = 999;
 
-  const proj: Projectile = {
+  return {
     id: uid(),
     pos: { x: playerPos.x, y: playerPos.y },
     vel: {
@@ -123,8 +192,6 @@ function createProjectile(
     returnTarget: weapon.id === 'boomerang' ? { x: playerPos.x, y: playerPos.y } : undefined,
     returning: false,
   };
-
-  return proj;
 }
 
 function nearestEnemy(pos: Vec2, enemies: Enemy[]): Enemy | null {
@@ -141,15 +208,31 @@ function spawnParticles(pos: Vec2, color: string, count: number, particles: Part
   const result = [...particles];
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
-    const speed = 40 + Math.random() * 80;
+    const speed = 50 + Math.random() * 100;
     result.push({
       id: uid(),
       pos: { x: pos.x, y: pos.y },
       vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
       color,
-      size: 2 + Math.random() * 4,
-      life: 400 + Math.random() * 400,
-      maxLife: 800,
+      size: 2 + Math.random() * 5,
+      life: 400 + Math.random() * 500,
+      maxLife: 900,
+    });
+  }
+  return result;
+}
+
+function dropXpGems(pos: Vec2, count: number, valueEach: number, gems: XpGem[]): XpGem[] {
+  const result = [...gems];
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd = 60 + Math.random() * 80;
+    result.push({
+      id: uid(),
+      pos: { x: pos.x + (Math.random() - 0.5) * 20, y: pos.y + (Math.random() - 0.5) * 20 },
+      vel: { x: Math.cos(angle) * spd, y: Math.sin(angle) * spd },
+      value: valueEach,
+      age: 0,
     });
   }
   return result;
@@ -168,6 +251,7 @@ export function tickGame(
   const s = { ...state };
   s.gameTime += dt;
   s.waveTimer = Math.max(0, s.waveTimer - dt);
+  s.damageShake = Math.max(0, s.damageShake - dt * 0.025);
 
   // --- Move Player ---
   const pSpeed = s.player.speed;
@@ -175,7 +259,32 @@ export function tickGame(
     x: Math.max(20, Math.min(WORLD_W - 20, s.player.pos.x + joystick.x * pSpeed * (dt / 1000))),
     y: Math.max(20, Math.min(WORLD_H - 20, s.player.pos.y + joystick.y * pSpeed * (dt / 1000))),
   };
-  s.player = { ...s.player, pos: newPos, invincibleTimer: Math.max(0, s.player.invincibleTimer - dt) };
+
+  // Update facing angle based on joystick direction
+  const jLen = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
+  let facing = s.player.facing;
+  if (jLen > 0.1) {
+    const targetFacing = Math.atan2(joystick.y, joystick.x);
+    // Smooth interpolation toward target angle
+    let diff = targetFacing - facing;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    facing += diff * Math.min(1, dt * 0.012);
+  }
+
+  // HP regen
+  const regenHp = Math.min(
+    s.player.maxHp,
+    s.player.hp + s.player.hpRegenRate * (dt / 1000)
+  );
+
+  s.player = {
+    ...s.player,
+    pos: newPos,
+    hp: regenHp,
+    facing,
+    invincibleTimer: Math.max(0, s.player.invincibleTimer - dt),
+  };
 
   // --- Move Enemies ---
   s.enemies = s.enemies.map(e => {
@@ -184,9 +293,10 @@ export function tickGame(
     for (const other of s.enemies) {
       if (other.id === e.id) continue;
       const d = dist(e.pos, other.pos);
-      if (d < 36 && d > 0) {
-        avoidance.x += (e.pos.x - other.pos.x) / d * 2;
-        avoidance.y += (e.pos.y - other.pos.y) / d * 2;
+      const minDist = e.radius + other.radius;
+      if (d < minDist + 4 && d > 0) {
+        avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
+        avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
       }
     }
     const fx = dir.x + avoidance.x;
@@ -235,10 +345,11 @@ export function tickGame(
   // --- Move Projectiles + Collision ---
   let newDamageNums: DamageNumber[] = [...s.damageNumbers];
   let newParticles: Particle[] = [...s.particles];
+  let newGroundEffects: GroundEffect[] = [...s.groundEffects];
+  let newXpGems: XpGem[] = [...s.xpGems];
   let newEnemies: Enemy[] = [...s.enemies];
   let kills = s.kills;
   let score = s.score;
-  let xp = s.player.xp;
   const survivingProjectiles: Projectile[] = [];
 
   for (const proj of newProjectiles) {
@@ -248,14 +359,11 @@ export function tickGame(
 
     // Boomerang return logic
     if (p.weaponType === 'boomerang') {
-      if (!p.returning && p.life < p.maxLife * 0.4) {
-        p.returning = true;
-      }
+      if (!p.returning && p.life < p.maxLife * 0.4) p.returning = true;
       if (p.returning) {
         p.returnTarget = { x: s.player.pos.x, y: s.player.pos.y };
         const dir = normalize({ x: p.returnTarget.x - p.pos.x, y: p.returnTarget.y - p.pos.y });
-        const spd = 280;
-        p.vel = { x: dir.x * spd, y: dir.y * spd };
+        p.vel = { x: dir.x * 300, y: dir.y * 300 };
         if (dist(p.pos, p.returnTarget) < 25) continue;
       }
     }
@@ -265,10 +373,8 @@ export function tickGame(
       y: p.pos.y + p.vel.y * (dt / 1000),
     };
 
-    // Bounds check
     if (p.pos.x < 0 || p.pos.x > WORLD_W || p.pos.y < 0 || p.pos.y > WORLD_H) continue;
 
-    // Hit enemies
     const newEnemiesAfterHit: Enemy[] = [];
     let projDead = false;
 
@@ -282,7 +388,8 @@ export function tickGame(
       if (d < hitRadius) {
         p.hitEnemies.add(enemy.id);
         const crit = Math.random() < 0.15;
-        const dmg = Math.round(p.damage * (crit ? 2 : 1));
+        const rawDmg = Math.round(p.damage * (crit ? 2 : 1));
+        const dmg = rawDmg;
         const newHp = enemy.hp - dmg;
 
         newDamageNums.push({
@@ -295,18 +402,36 @@ export function tickGame(
           color: crit ? '#ff6b35' : '#fff',
         });
 
+        // Fireball scorch on hit
+        if (p.weaponType === 'fireball') {
+          newGroundEffects.push({
+            id: uid(),
+            pos: { ...p.pos },
+            type: 'scorch',
+            life: 2200,
+            maxLife: 2200,
+            size: 28,
+          });
+        }
+
         if (newHp <= 0) {
           kills++;
-          score += 10 * s.wave;
-          xp += 8 + s.wave * 2;
-          newParticles = spawnParticles(enemy.pos, '#cc4422', 6, newParticles);
+          score += (10 + (enemy.isBoss ? 200 : 0)) * s.wave;
+
+          const gemCount = enemy.isBoss ? 12 : (2 + Math.floor(Math.random() * 2));
+          const gemValue = enemy.isBoss ? 15 : (8 + s.wave * 2);
+          newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
+
+          const deathColor = enemy.type === 'skeleton' ? '#ddddcc'
+            : enemy.type === 'demon' ? '#cc2222'
+            : enemy.type === 'boss' ? '#ff4444'
+            : '#cc7744';
+          newParticles = spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
         } else {
           newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120 });
         }
 
-        if (p.hitEnemies.size >= p.pierce) {
-          projDead = true;
-        }
+        if (p.hitEnemies.size >= p.pierce) projDead = true;
       } else {
         newEnemiesAfterHit.push(enemy);
       }
@@ -319,18 +444,64 @@ export function tickGame(
   // --- Player-Enemy Collisions ---
   let playerHp = s.player.hp;
   let playerInvincible = s.player.invincibleTimer;
+  let damageShake = s.damageShake;
+
   if (playerInvincible <= 0) {
     for (const e of newEnemies) {
       if (dist(s.player.pos, e.pos) < 28 + e.radius) {
-        playerHp -= e.damage * (dt / 1000);
+        const rawDmg = e.damage * (dt / 1000);
+        const reduced = rawDmg * (1 - s.player.armor);
+        playerHp -= reduced;
         playerInvincible = 600;
-        newParticles = spawnParticles(s.player.pos, '#ff3333', 3, newParticles);
+        damageShake = 9;
+        newParticles = spawnParticles(s.player.pos, '#ff3333', 4, newParticles);
         break;
       }
     }
   }
 
+  // --- XP Gem Movement & Collection ---
+  const magnetR = s.player.magnetRadius;
+  let xpGained = 0;
+  newXpGems = newXpGems
+    .map(gem => {
+      // Age and friction
+      const newAge = gem.age + dt;
+      const friction = gem.age < 300 ? 1 : 0.88;
+      let vel = { x: gem.vel.x * friction, y: gem.vel.y * friction };
+
+      // Magnet pull when in range
+      const d = dist(gem.pos, s.player.pos);
+      if (d < magnetR) {
+        const dir = normalize({ x: s.player.pos.x - gem.pos.x, y: s.player.pos.y - gem.pos.y });
+        const pull = Math.max(60, (1 - d / magnetR) * 300);
+        vel = {
+          x: dir.x * pull,
+          y: dir.y * pull,
+        };
+      }
+
+      return {
+        ...gem,
+        pos: {
+          x: gem.pos.x + vel.x * (dt / 1000),
+          y: gem.pos.y + vel.y * (dt / 1000),
+        },
+        vel,
+        age: newAge,
+      };
+    })
+    .filter(gem => {
+      // Collect if close enough
+      if (dist(gem.pos, s.player.pos) < 20) {
+        xpGained += gem.value;
+        return false;
+      }
+      return gem.age < 15000; // expire after 15s
+    });
+
   // --- XP Level Up ---
+  let xp = s.player.xp + xpGained;
   let xpToNext = s.player.xpToNext;
   let playerLevel = s.player.level;
   let maxHp = s.player.maxHp;
@@ -342,7 +513,15 @@ export function tickGame(
     xpToNext = Math.round(xpToNext * 1.35);
     maxHp += 10;
     shouldUpgrade = true;
+    // Level-up particles
+    newParticles = spawnParticles(s.player.pos, '#44aaff', 10, newParticles);
   }
+
+  // --- Update Ground Effects ---
+  newGroundEffects = newGroundEffects
+    .map(ef => ({ ...ef, life: ef.life - dt }))
+    .filter(ef => ef.life > 0)
+    .slice(-20);
 
   // --- Update Damage Numbers ---
   newDamageNums = newDamageNums
@@ -354,7 +533,7 @@ export function tickGame(
     .map(p => ({
       ...p,
       pos: { x: p.pos.x + p.vel.x * (dt / 1000), y: p.pos.y + p.vel.y * (dt / 1000) },
-      vel: { x: p.vel.x * 0.92, y: p.vel.y * 0.92 },
+      vel: { x: p.vel.x * 0.90, y: p.vel.y * 0.90 },
       life: p.life - dt,
     }))
     .filter(p => p.life > 0);
@@ -372,12 +551,12 @@ export function tickGame(
 
   if (shouldUpgrade) {
     newPhase = 'upgrade';
-    upgradeChoices = pickUpgradeChoices(s.weapons);
+    upgradeChoices = pickUpgradeChoices(s.weapons, s.player.passives);
   } else if (s.waveTimer <= 0) {
     wave = s.wave + 1;
     waveTimer = 45000 + wave * 5000;
     newPhase = 'upgrade';
-    upgradeChoices = pickUpgradeChoices(s.weapons);
+    upgradeChoices = pickUpgradeChoices(s.weapons, s.player.passives);
   }
 
   return {
@@ -387,6 +566,7 @@ export function tickGame(
       pos: newPos,
       hp: Math.min(maxHp, playerHp),
       maxHp,
+      facing,
       xp,
       xpToNext,
       level: playerLevel,
@@ -394,52 +574,99 @@ export function tickGame(
     },
     enemies: newEnemies,
     projectiles: survivingProjectiles,
+    xpGems: newXpGems.slice(-60),
+    groundEffects: newGroundEffects,
     damageNumbers: newDamageNums.slice(-40),
-    particles: newParticles.slice(-80),
+    particles: newParticles.slice(-100),
     kills,
     score,
     wave,
     waveTimer,
+    damageShake,
     phase: newPhase,
     upgradeChoices,
   };
 }
 
-function pickUpgradeChoices(currentWeapons: Weapon[]): Weapon[] {
+function pickUpgradeChoices(
+  currentWeapons: Weapon[],
+  currentPassives: PassiveType[]
+): UpgradeOption[] {
+  const allOptions: UpgradeOption[] = [];
   const ownedMap = new Map(currentWeapons.map(w => [w.id, w]));
-  const choices: Weapon[] = [];
-  const shuffled = [...ALL_WEAPON_TYPES].sort(() => Math.random() - 0.5);
 
-  for (const wType of shuffled) {
-    if (choices.length >= 3) break;
+  // Weapon options
+  for (const wType of [...ALL_WEAPON_TYPES].sort(() => Math.random() - 0.5)) {
     const existing = ownedMap.get(wType);
     if (existing && existing.level < 5) {
-      const upgraded: Weapon = {
+      allOptions.push({
         ...existing,
         level: existing.level + 1,
         damage: Math.round(existing.damage * 1.2),
         count: Math.min(existing.count + (existing.level % 2 === 0 ? 1 : 0), 6),
-      };
-      choices.push(upgraded);
+      });
     } else if (!ownedMap.has(wType)) {
-      choices.push(createWeapon(wType));
+      allOptions.push(createWeapon(wType));
     }
   }
 
-  // Fill to 3 if needed
-  if (choices.length < 3 && currentWeapons.length > 0) {
-    for (const w of currentWeapons) {
-      if (choices.length >= 3) break;
-      if (!choices.find(c => c.id === w.id)) {
-        choices.push({ ...w, level: w.level + 1, damage: Math.round(w.damage * 1.2) });
-      }
+  // Passive options (count stacks per passive)
+  const passiveCounts = new Map<PassiveType, number>();
+  for (const p of currentPassives) {
+    passiveCounts.set(p, (passiveCounts.get(p) || 0) + 1);
+  }
+  for (const pType of [...ALL_PASSIVE_TYPES].sort(() => Math.random() - 0.5)) {
+    const count = passiveCounts.get(pType) || 0;
+    if (count < 3) {
+      allOptions.push(createPassive(pType, count + 1));
     }
   }
 
-  return choices.slice(0, 3);
+  // Shuffle and pick 3
+  const shuffled = allOptions.sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, 3);
 }
 
-export function applyUpgrade(state: GameState, weapon: Weapon): GameState {
+export function applyUpgrade(state: GameState, choice: UpgradeOption): GameState {
+  const newWaveTimer = state.waveTimer <= 0
+    ? state.waveDuration + state.wave * 5000
+    : state.waveTimer;
+
+  const base = {
+    ...state,
+    phase: 'playing' as const,
+    upgradeChoices: [],
+    waveTimer: newWaveTimer,
+  };
+
+  if ('isPassive' in choice) {
+    // Apply passive
+    const p = choice as PassiveUpgrade;
+    const newPassives = [...state.player.passives, p.id];
+    let { speed, armor, magnetRadius, hpRegenRate } = state.player;
+
+    switch (p.id) {
+      case 'speed': speed = speed * 1.15; break;
+      case 'armor': armor = Math.min(armor + 0.15, 0.65); break;
+      case 'magnet': magnetRadius += 50; break;
+      case 'hpRegen': hpRegenRate += 2; break;
+    }
+
+    return {
+      ...base,
+      player: {
+        ...state.player,
+        speed,
+        armor,
+        magnetRadius,
+        hpRegenRate,
+        passives: newPassives,
+      },
+    };
+  }
+
+  // Apply weapon upgrade
+  const weapon = choice as Weapon;
   const idx = state.weapons.findIndex(w => w.id === weapon.id);
   let newWeapons: Weapon[];
   if (idx >= 0) {
@@ -448,15 +675,5 @@ export function applyUpgrade(state: GameState, weapon: Weapon): GameState {
     newWeapons = [...state.weapons, weapon];
   }
 
-  const newWaveTimer = state.waveTimer <= 0
-    ? state.waveDuration + state.wave * 5000
-    : state.waveTimer;
-
-  return {
-    ...state,
-    weapons: newWeapons,
-    phase: 'playing',
-    upgradeChoices: [],
-    waveTimer: newWaveTimer,
-  };
+  return { ...base, weapons: newWeapons };
 }

@@ -1,7 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
 import { GameState } from '../types/game';
 import colors from '../constants/colors';
 
@@ -16,7 +15,7 @@ function formatTime(ms: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-function WeaponIcon({ type, count, level }: { type: string; count: number; level: number }) {
+function WeaponIcon({ type, level }: { type: string; level: number }) {
   const iconColors: Record<string, string> = {
     chakram: colors.chakramColor,
     boomerang: colors.boomerangColor,
@@ -25,7 +24,6 @@ function WeaponIcon({ type, count, level }: { type: string; count: number; level
     lightning: colors.lightningColor,
   };
   const col = iconColors[type] || '#fff';
-
   return (
     <View style={[styles.weaponIcon, { borderColor: col }]}>
       <View style={[styles.weaponIconInner, { backgroundColor: col + '33' }]}>
@@ -40,6 +38,27 @@ function WeaponIcon({ type, count, level }: { type: string; count: number; level
   );
 }
 
+function PassiveIcon({ type }: { type: string }) {
+  const passiveColors: Record<string, string> = {
+    speed: '#44ddaa',
+    hpRegen: '#ee4444',
+    armor: '#aabbcc',
+    magnet: '#bb44ff',
+  };
+  const passiveLetters: Record<string, string> = {
+    speed: 'S', hpRegen: 'R', armor: 'A', magnet: 'M',
+  };
+  const col = passiveColors[type] || '#aaa';
+  const letter = passiveLetters[type] || '?';
+  return (
+    <View style={[styles.weaponIcon, { borderColor: col, borderStyle: 'dashed' }]}>
+      <View style={[styles.weaponIconInner, { backgroundColor: col + '22' }]}>
+        <Text style={{ color: col, fontSize: 12, fontFamily: 'Inter_700Bold' }}>{letter}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function HUD({ state }: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
@@ -48,8 +67,23 @@ export default function HUD({ state }: Props) {
   const xpPct = state.player.xp / state.player.xpToNext;
   const wavePct = 1 - state.waveTimer / state.waveDuration;
 
+  // Find boss
+  const boss = state.enemies.find(e => e.isBoss);
+  const bossHpPct = boss ? boss.hp / boss.maxHp : 0;
+
   return (
     <View style={[styles.hud, { paddingTop: topInset + 4, pointerEvents: 'none' }]}>
+      {/* Boss HP bar */}
+      {boss && (
+        <View style={styles.bossBarContainer}>
+          <Text style={styles.bossLabel}>⚠ BOSS</Text>
+          <View style={styles.bossBarBg}>
+            <View style={[styles.bossBar, { width: `${Math.max(0, bossHpPct * 100)}%` as any }]} />
+          </View>
+          <Text style={styles.bossHpText}>{Math.ceil(boss.hp)}</Text>
+        </View>
+      )}
+
       {/* Top bar */}
       <View style={styles.topRow}>
         {/* HP */}
@@ -91,10 +125,14 @@ export default function HUD({ state }: Props) {
         <Text style={styles.levelText}>Lv{state.player.level}</Text>
       </View>
 
-      {/* Weapons row at bottom-ish */}
+      {/* Weapons + passives row */}
       <View style={styles.weaponsRow}>
         {state.weapons.map(w => (
-          <WeaponIcon key={w.id} type={w.id} count={w.count} level={w.level} />
+          <WeaponIcon key={w.id} type={w.id} level={w.level} />
+        ))}
+        {/* Unique passives */}
+        {[...new Set(state.player.passives)].map(p => (
+          <PassiveIcon key={p} type={p} />
         ))}
       </View>
     </View>
@@ -108,6 +146,46 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     paddingHorizontal: 12,
+  },
+  bossBarContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginBottom: 6,
+    borderWidth: 1,
+    borderColor: '#ff2244',
+    gap: 8,
+  },
+  bossLabel: {
+    color: '#ff2244',
+    fontSize: 10,
+    fontFamily: 'Inter_700Bold',
+    letterSpacing: 1,
+    minWidth: 44,
+  },
+  bossBarBg: {
+    flex: 1,
+    height: 10,
+    backgroundColor: 'rgba(255,0,0,0.2)',
+    borderRadius: 5,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#ff224466',
+  },
+  bossBar: {
+    height: '100%',
+    backgroundColor: '#ff2244',
+    borderRadius: 5,
+  },
+  bossHpText: {
+    color: '#ff8899',
+    fontSize: 10,
+    fontFamily: 'Inter_600SemiBold',
+    minWidth: 40,
+    textAlign: 'right',
   },
   topRow: {
     flexDirection: 'row',
@@ -222,12 +300,13 @@ const styles = StyleSheet.create({
   },
   weaponsRow: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
     marginTop: 24,
+    flexWrap: 'wrap',
   },
   weaponIcon: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: 6,
     borderWidth: 2,
     overflow: 'hidden',
