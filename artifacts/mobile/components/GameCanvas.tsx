@@ -33,10 +33,16 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
 }
 
 // --- Player Sprite — React Native Image layer (rendered outside the SVG) ---
-// Sheet layout: 6 cols × 2 rows. Top row = walk frames.
-// Clipping via overflow:'hidden' View + absolute-positioned Image.
-const FRAME_DISPLAY_W = 64;
-const FRAME_DISPLAY_H = 80;
+// Sheet: 1260×691 px, 6 cols × 2 rows → natural frame = 210×345 px (aspect ≈ 0.609)
+// Display at 54 wide → height = 54 × (345/210) ≈ 89 px, preserving natural ratio.
+const SHEET_NATURAL_W = 1260;
+const SHEET_NATURAL_H = 691;
+const NATURAL_FRAME_W = SHEET_NATURAL_W / SHEET_COLS;   // 210
+const NATURAL_FRAME_H = SHEET_NATURAL_H / SHEET_ROWS;   // 345.5
+const FRAME_DISPLAY_W = 54;
+const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (NATURAL_FRAME_H / NATURAL_FRAME_W)); // ~89
+const SHEET_RENDER_W = FRAME_DISPLAY_W * SHEET_COLS;    // 324
+const SHEET_RENDER_H = FRAME_DISPLAY_H * SHEET_ROWS;    // ~178
 
 function PlayerRNSprite({
   screenW, screenH, moving, gameTime, facing, invincible,
@@ -46,15 +52,16 @@ function PlayerRNSprite({
 }) {
   // Cycle through 6 walk frames at ~8 fps; hold frame 0 when idle
   const col = moving ? Math.floor((gameTime / 125) % SHEET_COLS) : 0;
-  // Flip horizontally when moving left
+  // Flip horizontally when moving left (cos of facing angle < 0)
   const flipX = Math.cos(facing) < 0 ? -1 : 1;
 
   return (
     <View
       style={{
         position: 'absolute',
+        // Center horizontally; shift up slightly so feet land at sprite center
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
-        top: screenH / 2 - FRAME_DISPLAY_H / 2,
+        top: screenH / 2 - FRAME_DISPLAY_H * 0.6,
         width: FRAME_DISPLAY_W,
         height: FRAME_DISPLAY_H,
         overflow: 'hidden',
@@ -63,14 +70,15 @@ function PlayerRNSprite({
         pointerEvents: 'none',
       }}
     >
+      {/* Full sprite sheet offset so the chosen column is visible */}
       <Image
         source={PLAYER_SHEET}
         style={{
           position: 'absolute',
           left: -col * FRAME_DISPLAY_W,
           top: 0,
-          width: FRAME_DISPLAY_W * SHEET_COLS,
-          height: FRAME_DISPLAY_H,
+          width: SHEET_RENDER_W,
+          height: SHEET_RENDER_H,
         }}
         resizeMode="stretch"
       />
@@ -640,10 +648,10 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* PLAYER shadow (rendered in SVG so it sits under enemies/gems) */}
+        {/* PLAYER shadow — placed at estimated foot position */}
         <Ellipse
           cx={screenW / 2}
-          cy={screenH / 2 + FRAME_DISPLAY_H / 2 - 6}
+          cy={screenH / 2 + Math.round(FRAME_DISPLAY_H * 0.3)}
           rx={22}
           ry={7}
           fill="rgba(0,0,0,0.4)"
