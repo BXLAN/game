@@ -109,9 +109,9 @@ function removeDarkBorder(img, maxDepth = 5) {
   const w = img.width;
   const h = img.height;
 
-  // Slightly relaxed threshold — catches very-dark-but-not-pure-black artifacts
+  // Strict threshold to avoid eating the character's own outline pixels
   function isDark(r, g, b) {
-    return r < 80 && g < 80 && b < 80;
+    return r < 50 && g < 50 && b < 50;
   }
 
   function isTransparent(x, y) {
@@ -187,7 +187,7 @@ async function main() {
     });
 
     removeChromaKey(frame);
-    removeDarkBorder(frame, 3);
+    removeDarkBorder(frame, 2);
 
     const outPath = path.join(OUT_DIR, `walk_${col}.png`);
     await frame.write(outPath);

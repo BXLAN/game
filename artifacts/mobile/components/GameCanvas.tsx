@@ -565,16 +565,22 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const vel = state.player.vel;
   const isMoving = vel.x * vel.x + vel.y * vel.y > 0.25;
 
-  // Wall-clock walk timer: track when movement started so frame cycles
-  // immediately from stride frame 1, independent of game-state updates
+  // walkStartRef: wall-clock time movement began (never reset while moving).
+  // lastMovingRef: wall-clock time of last frame where isMoving was true.
+  // Using a 150 ms cooldown before reverting to idle so joystick micro-jitter
+  // (a single frame dropping below the velocity threshold) doesn't restart the cycle.
   const walkStartRef = useRef<number | null>(null);
+  const lastMovingRef = useRef<number>(0);
   const now = Date.now();
+
   if (isMoving) {
     if (walkStartRef.current === null) walkStartRef.current = now;
-  } else {
+    lastMovingRef.current = now;
+  } else if (now - lastMovingRef.current > 150) {
     walkStartRef.current = null;
   }
-  const spriteFrameIndex = isMoving && walkStartRef.current !== null
+
+  const spriteFrameIndex = walkStartRef.current !== null
     ? WALK_STRIDE_START + (Math.floor((now - walkStartRef.current) / WALK_FRAME_MS) % WALK_STRIDE_COUNT)
     : 0;
 
