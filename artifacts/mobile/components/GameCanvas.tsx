@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
@@ -8,22 +8,13 @@ import Svg, {
 
 import { GameState, Vec2, EnemyType } from '../types/game';
 import { WORLD_W, WORLD_H, WAVE_TYPE_CONFIGS } from '../engine/gameLogic';
-import { SPRITE_W, SPRITE_H, SHEET_W, SHEET_H } from '../data/costumes';
 
 const MAP_BG = require('../assets/map_background.jpg');
-const OUTFITS_SHEET = require('../assets/outfits.png');
-
-const COSTUME_DISPLAY_W = 56;
-const COSTUME_DISPLAY_H = Math.round(SPRITE_H * (COSTUME_DISPLAY_W / SPRITE_W));
-const COSTUME_SCALE_X = COSTUME_DISPLAY_W / SPRITE_W;
-const COSTUME_SCALE_Y = COSTUME_DISPLAY_H / SPRITE_H;
 
 interface Props {
   state: GameState;
   screenW: number;
   screenH: number;
-  costumeCol?: number;
-  costumeRow?: number;
 }
 
 function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH: number): Vec2 {
@@ -69,45 +60,11 @@ const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 // no black fringe, no flicker, no caching stale frames.
 // transition={null} disables the built-in fade so frame changes are instant.
 function PlayerRNSprite({
-  screenW, screenH, frameIndex, flipX, invincible, costumeCol, costumeRow, walkTime,
+  screenW, screenH, frameIndex, flipX, invincible,
 }: {
   screenW: number; screenH: number;
   frameIndex: number; flipX: number; invincible: boolean;
-  costumeCol?: number; costumeRow?: number; walkTime?: number;
 }) {
-  const hasCostume = costumeCol !== undefined && costumeRow !== undefined && costumeCol >= 0;
-
-  if (hasCostume) {
-    const bobY = Math.sin((walkTime ?? 0) * 0.016) * 2.5;
-    return (
-      <View
-        pointerEvents="none"
-        style={{
-          position: 'absolute',
-          left: screenW / 2 - COSTUME_DISPLAY_W / 2,
-          top: screenH / 2 - COSTUME_DISPLAY_H * 0.57 + bobY,
-          opacity: invincible ? 0.45 : 1,
-          transform: [{ scaleX: flipX }],
-          width: COSTUME_DISPLAY_W,
-          height: COSTUME_DISPLAY_H,
-          overflow: 'hidden',
-        }}
-      >
-        <Image
-          source={OUTFITS_SHEET}
-          style={{
-            width: SHEET_W * COSTUME_SCALE_X,
-            height: SHEET_H * COSTUME_SCALE_Y,
-            position: 'absolute',
-            left: -(costumeCol! * SPRITE_W) * COSTUME_SCALE_X,
-            top: -(costumeRow! * SPRITE_H) * COSTUME_SCALE_Y,
-          }}
-          resizeMode="stretch"
-        />
-      </View>
-    );
-  }
-
   return (
     <View
       pointerEvents="none"
@@ -832,7 +789,7 @@ function XpGemSprite({ x, y, value }: { x: number; y: number; value: number }) {
   );
 }
 
-export default function GameCanvas({ state, screenW, screenH, costumeCol, costumeRow }: Props) {
+export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
 
@@ -1175,9 +1132,6 @@ export default function GameCanvas({ state, screenW, screenH, costumeCol, costum
         frameIndex={spriteFrameIndex}
         flipX={spriteFlipX}
         invincible={state.player.invincibleTimer > 0}
-        costumeCol={costumeCol}
-        costumeRow={costumeRow}
-        walkTime={state.walkTime}
       />
     </View>
   );
