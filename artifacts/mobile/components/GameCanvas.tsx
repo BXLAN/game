@@ -599,6 +599,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
     | { kind: 'enemy'; depthY: number; enemy: typeof state.enemies[number] }
     | { kind: 'building'; depthY: number; building: BuildingDef };
 
+  const playerDepthY = state.player.pos.y;
   const depthItems: DepthItem[] = [];
 
   depthItems.push({ kind: 'player', depthY: playerDepthY });
