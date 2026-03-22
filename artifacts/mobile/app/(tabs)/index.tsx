@@ -44,6 +44,7 @@ export default function GameScreen() {
   const lastTickRef = useRef<number>(0);
   const rafRef = useRef<ReturnType<typeof requestAnimationFrame> | null>(null);
   const spawnIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastBannerWaveRef = useRef(0);
   const isRunningRef = useRef(false);
   const prevPhaseRef = useRef<string>('title');
 
@@ -68,9 +69,14 @@ export default function GameScreen() {
     return () => sub.remove();
   }, []);
 
-  // Show wave banner when transitioning from upgrade → playing
+  // Show wave banner only when a new wave actually begins (not level-up upgrades)
   useEffect(() => {
-    if (prevPhaseRef.current === 'upgrade' && gameState.phase === 'playing') {
+    if (
+      prevPhaseRef.current === 'upgrade' &&
+      gameState.phase === 'playing' &&
+      gameState.wave !== lastBannerWaveRef.current
+    ) {
+      lastBannerWaveRef.current = gameState.wave;
       setWaveBannerWave(gameState.wave);
       setShowWaveBanner(true);
     }
@@ -160,6 +166,7 @@ export default function GameScreen() {
     joystickRef.current = { x: 0, y: 0 };
     lastTickRef.current = 0;
     prevPhaseRef.current = 'playing';
+    lastBannerWaveRef.current = 0;
     setShowWaveBanner(false);
 
     const fresh = initGame();

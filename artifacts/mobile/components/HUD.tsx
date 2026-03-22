@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import { View, Text, StyleSheet, Platform, type DimensionValue } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GameState } from '../types/game';
 import colors from '../constants/colors';
@@ -71,6 +71,11 @@ export default function HUD({ state }: Props) {
   const boss = state.enemies.find(e => e.isBoss);
   const bossHpPct = boss ? boss.hp / boss.maxHp : 0;
 
+  const bossBarWidth: DimensionValue = `${Math.max(0, bossHpPct * 100)}%`;
+  const hpBarWidth: DimensionValue = `${Math.max(0, hpPct * 100)}%`;
+  const waveBarWidth: DimensionValue = `${Math.max(0, wavePct * 100)}%`;
+  const xpBarWidth: DimensionValue = `${Math.max(0, xpPct * 100)}%`;
+
   return (
     <View style={[styles.hud, { paddingTop: topInset + 4, pointerEvents: 'none' }]}>
       {/* Boss HP bar */}
@@ -78,7 +83,7 @@ export default function HUD({ state }: Props) {
         <View style={styles.bossBarContainer}>
           <Text style={styles.bossLabel}>⚠ BOSS</Text>
           <View style={styles.bossBarBg}>
-            <View style={[styles.bossBar, { width: `${Math.max(0, bossHpPct * 100)}%` as any }]} />
+            <View style={[styles.bossBar, { width: bossBarWidth }]} />
           </View>
           <Text style={styles.bossHpText}>{Math.ceil(boss.hp)}</Text>
         </View>
@@ -93,7 +98,7 @@ export default function HUD({ state }: Props) {
             <Text style={styles.statValue}>{Math.ceil(state.player.hp)}/{state.player.maxHp}</Text>
           </View>
           <View style={styles.barBg}>
-            <View style={[styles.bar, styles.hpBar, { width: `${Math.max(0, hpPct * 100)}%` as any }]} />
+            <View style={[styles.bar, styles.hpBar, { width: hpBarWidth }]} />
           </View>
         </View>
 
@@ -112,12 +117,12 @@ export default function HUD({ state }: Props) {
 
       {/* Wave progress bar */}
       <View style={styles.waveBarBg}>
-        <View style={[styles.waveBar, { width: `${wavePct * 100}%` as any }]} />
+        <View style={[styles.waveBar, { width: waveBarWidth }]} />
       </View>
 
       {/* XP bar */}
       <View style={styles.xpBarBg}>
-        <View style={[styles.xpBar, { width: `${xpPct * 100}%` as any }]} />
+        <View style={[styles.xpBar, { width: xpBarWidth }]} />
       </View>
 
       {/* Level */}
