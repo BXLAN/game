@@ -72,7 +72,7 @@ const BUILDINGS: BuildingDef[] = [
   },
 ];
 
-const MAP_BG = require('../assets/map_background.jpg');
+const MAP_BG = require('../assets/map_background.webp');
 
 interface Props {
   state: GameState;
@@ -104,8 +104,8 @@ const WALK_FRAMES = [
 // Natural frame size after extraction: 150×342 px (ratio ≈ 2.28 tall)
 const FRAME_NATURAL_W = 150;
 const FRAME_NATURAL_H = 342;
-const FRAME_DISPLAY_W = 44;
-const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // 100
+const FRAME_DISPLAY_W = 26;
+const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // ~59
 
 // Frame rate for the walk cycle: one frame every 100 ms = 10 fps
 const WALK_FRAME_MS = 100;
@@ -643,7 +643,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           width={WORLD_W}
           height={WORLD_H}
           href={MAP_BG}
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMidYMid meet"
         />
 
         {/* GROUND EFFECTS (scorch marks) — always below depth-sorted entities */}

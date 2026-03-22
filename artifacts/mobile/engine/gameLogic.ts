@@ -4,7 +4,7 @@ import {
 } from '../types/game';
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 
-const WORLD_W = 1600;
+const WORLD_W = 1800;
 const WORLD_H = 900;
 
 export { WORLD_W, WORLD_H };
@@ -79,21 +79,21 @@ function enemyStatsForType(type: EnemyType, wave: number) {
         hp: 20 + wave * 8,
         speed: 85 + wave * 6,
         damage: 6 + wave * 1.5,
-        radius: 13,
+        radius: 8,
       };
     case 'demon':
       return {
         hp: 65 + wave * 22,
         speed: 38 + wave * 2.5,
         damage: 14 + wave * 3,
-        radius: 24,
+        radius: 14,
       };
     default:
       return {
         hp: 30 + wave * 12,
         speed: 58 + wave * 4,
         damage: 8 + wave * 2,
-        radius: 17,
+        radius: 10,
       };
   }
 }
@@ -149,7 +149,7 @@ export function spawnBoss(state: GameState): GameState {
     maxHp: baseHp,
     speed: 32 + wave * 4,
     damage: 18 + wave * 6,
-    radius: 40 + Math.min(wave * 3, 30),
+    radius: 24 + Math.min(wave * 2, 18),
     type: 'boss',
     flashTimer: 0,
     isBoss: true,
