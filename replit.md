@@ -102,9 +102,9 @@ Expo React Native mobile game called **Kingdom Survivors** (Survivors.io-style t
 - Types: `types/game.ts` — GameState, Enemy, Projectile, etc.
 - Constants: `constants/colors.ts` — vibrant Survivors.io-inspired color palette
 
-**Visual style**: Vibrant top-down pixel art (Survivors.io style) with green grass background, distinct enemy types (goblin, skeleton, demon, boss), animated player knight with walk cycle, polished projectile effects, and colorful HUD.
+**Visual style**: Vibrant top-down pixel art (Survivors.io style) with green grass background, distinct enemy types, animated player knight with walk cycle, polished projectile effects, and colorful HUD.
 
-Enemy types: `goblin` (green, chunky), `skeleton` (bone-white with scythe), `demon` (dark red, winged), `boss` (purple, 3-eyed)
+Enemy types: `goblin` (green, serrated knife), `skeleton` (bone-white with scythe), `demon` (dark red, winged), `shaman` (purple caster), `exploder` (bloated orange with cracks), `orc` (tank bruiser with axe, rages at low HP), `witch` (purple floating caster on broomstick), `spider` (8-legged fast swarmer), `boss` (large armored with wings/crown, multiple abilities)
 Projectile types: `chakram` (spinning star), `boomerang` (rotating arc), `withdraw` (orbiting pink orb), `fireball` (flame with sparks), `lightning` (bolt shape)
 
 ### `scripts` (`@workspace/scripts`)

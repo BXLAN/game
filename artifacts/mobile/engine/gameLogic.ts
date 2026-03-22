@@ -18,7 +18,7 @@ export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
     id: 'standard',
     displayName: 'Standard',
     color: '#aaaacc',
-    spawnWeights: { goblin: 0.45, skeleton: 0.35, demon: 0.20 },
+    spawnWeights: { goblin: 0.35, skeleton: 0.28, demon: 0.17, orc: 0.20 },
     spawnRateMultiplier: 1.0,
     countMultiplier: 1.0,
     bossName: 'Dark Overlord',
@@ -29,7 +29,7 @@ export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
     id: 'goblin_horde',
     displayName: 'Goblin Horde',
     color: '#44bb22',
-    spawnWeights: { goblin: 0.65, shaman: 0.35 },
+    spawnWeights: { goblin: 0.50, shaman: 0.25, spider: 0.25 },
     spawnRateMultiplier: 1.3,
     countMultiplier: 1.4,
     bossName: 'Goblin King',
@@ -40,7 +40,7 @@ export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
     id: 'undead_rising',
     displayName: 'Undead Rising',
     color: '#44ffaa',
-    spawnWeights: { skeleton: 0.60, exploder: 0.40 },
+    spawnWeights: { skeleton: 0.45, exploder: 0.30, witch: 0.25 },
     spawnRateMultiplier: 1.1,
     countMultiplier: 1.2,
     bossName: 'Bone Lord',
@@ -51,7 +51,7 @@ export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
     id: 'demon_raid',
     displayName: 'Demon Raid',
     color: '#ff4400',
-    spawnWeights: { demon: 0.70, goblin: 0.30 },
+    spawnWeights: { demon: 0.55, goblin: 0.25, orc: 0.20 },
     spawnRateMultiplier: 0.85,
     countMultiplier: 0.85,
     bossName: 'Demon Lord',
@@ -62,7 +62,7 @@ export const WAVE_TYPE_CONFIGS: Record<WaveType, WaveTypeConfig> = {
     id: 'swarm',
     displayName: 'Swarm',
     color: '#ffcc00',
-    spawnWeights: { goblin: 0.60, shaman: 0.20, skeleton: 0.20 },
+    spawnWeights: { goblin: 0.35, shaman: 0.15, skeleton: 0.15, spider: 0.25, witch: 0.10 },
     spawnRateMultiplier: 1.8,
     countMultiplier: 1.8,
     bossName: 'Swarm Queen',
@@ -132,6 +132,10 @@ function selectEnemyTypeForWave(wave: number, waveType: WaveType): EnemyType {
     effectiveWeights.goblin = (effectiveWeights.goblin ?? 0) + effectiveWeights.demon;
     delete effectiveWeights.demon;
   }
+  if (wave < 3 && effectiveWeights.orc) {
+    effectiveWeights.goblin = (effectiveWeights.goblin ?? 0) + effectiveWeights.orc;
+    delete effectiveWeights.orc;
+  }
 
   const entries = Object.entries(effectiveWeights) as [EnemyType, number][];
   const total = entries.reduce((s, [, w]) => s + w, 0);
@@ -153,6 +157,12 @@ function enemyStatsForType(type: EnemyType, wave: number) {
       return { hp: 28 + wave * 10, speed: 45 + wave * 3, damage: 5 + wave * 1.2, radius: 15 };
     case 'exploder':
       return { hp: 18 + wave * 6, speed: 55 + wave * 4, damage: 4 + wave, radius: 14 };
+    case 'orc':
+      return { hp: 85 + wave * 34, speed: 46 + wave * 2, damage: 20 + wave * 4, radius: 20 };
+    case 'witch':
+      return { hp: 38 + wave * 13, speed: 66 + wave * 3, damage: 8 + wave * 2, radius: 14 };
+    case 'spider':
+      return { hp: 18 + wave * 5, speed: 100 + wave * 7, damage: 4 + wave, radius: 11 };
     default: // goblin
       return { hp: 30 + wave * 12, speed: 58 + wave * 4, damage: 8 + wave * 2, radius: 17 };
   }
@@ -637,7 +647,9 @@ export function tickGame(
             const deathColor = enemy.type === "skeleton" || enemy.type === "exploder" ? "#ddddcc"
               : enemy.type === "demon" ? "#cc2222"
               : enemy.type === "boss" ? "#ff4444"
-              : enemy.type === "shaman" ? "#aa44ff"
+              : enemy.type === "shaman" || enemy.type === "witch" ? "#aa44ff"
+              : enemy.type === "orc" ? "#4a8a20"
+              : enemy.type === "spider" ? "#6622aa"
               : "#cc7744";
             spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 10 : 4, newParticles);
 
@@ -1137,6 +1149,12 @@ function tickRegularEnemy(
       }
       abilityTimer = 400; // recheck every 400ms
     }
+  }
+
+  // --- Orc Berserker Rage ---
+  if (e.type === 'orc' && !e.abilityData?.raged && e.hp / e.maxHp < 0.35) {
+    speedMultiplier = 1.65;
+    speedMultiplierTimer = 999999;
   }
 
   // --- Shaman Heal Pulse ---

@@ -3,7 +3,7 @@ export type Vec2 = { x: number; y: number };
 export type WeaponType = 'chakram' | 'boomerang' | 'withdraw' | 'fireball' | 'lightning';
 export type WeaponTag = 'Rebound' | 'Storm' | 'Physical' | 'Arcane' | 'Fire' | 'Holy' | 'Passive';
 export type PassiveType = 'speed' | 'hpRegen' | 'armor' | 'magnet';
-export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss' | 'shaman' | 'exploder';
+export type EnemyType = 'goblin' | 'skeleton' | 'demon' | 'boss' | 'shaman' | 'exploder' | 'orc' | 'witch' | 'spider';
 
 export type WaveType = 'standard' | 'goblin_horde' | 'undead_rising' | 'demon_raid' | 'swarm';
 
