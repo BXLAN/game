@@ -1,6 +1,5 @@
 import React, { useMemo, memo } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { Image as ExpoImage } from 'expo-image';
+import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon,
@@ -66,17 +65,15 @@ const PlayerRNSprite = memo(function PlayerRNSprite({
         transform: [{ scaleX: flipX }],
       }}
     >
-      {/*
-        translateX shifts the full-width sheet so the desired column aligns
-        with the clipping window. No position:absolute needed on the image.
-      */}
-      <ExpoImage
+      <Image
         source={PLAYER_SHEET}
-        contentFit="fill"
+        resizeMode="stretch"
         style={{
+          position: 'absolute',
+          top: 0,
+          left: -frameIndex * FRAME_DISPLAY_W,
           width: SHEET_RENDER_W,
           height: SHEET_RENDER_H,
-          transform: [{ translateX: -frameIndex * FRAME_DISPLAY_W }],
         }}
       />
     </View>
