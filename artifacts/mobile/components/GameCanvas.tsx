@@ -1,4 +1,4 @@
-import React, { useMemo, memo, useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
@@ -50,7 +50,7 @@ const WALK_STRIDE_START = 1;
 const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
 // Pure render component — frameIndex is computed by the parent every RAF tick
-const PlayerRNSprite = memo(function PlayerRNSprite({
+function PlayerRNSprite({
   screenW, screenH, frameIndex, flipX, invincible,
 }: {
   screenW: number; screenH: number;
@@ -73,7 +73,7 @@ const PlayerRNSprite = memo(function PlayerRNSprite({
       />
     </View>
   );
-});
+}
 
 // --- Enemy Sprites (distinct top-down pixel art monsters) ---
 
@@ -195,7 +195,7 @@ function DemonSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; 
   );
 }
 
-function BossSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; flash: boolean; radius: number; gameTime: number }) {
+function BossSprite({ x, y, flash, radius, gameTime, charging }: { x: number; y: number; flash: boolean; radius: number; gameTime: number; charging?: boolean }) {
   const pulse = 0.96 + 0.04 * Math.sin(gameTime * 0.005);
   const bob = Math.sin(gameTime * 0.004) * 5;
   const wingFlap = Math.sin(gameTime * 0.012) * 18;
@@ -227,9 +227,14 @@ function BossSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; f
 
   return (
     <G x={x} y={y + bob} scale={pulse}>
+      {/* Charge aura — bright orange ring when charging */}
+      {charging && (
+        <Circle cx={0} cy={0} r={r * 2.6} fill="rgba(255,90,0,0.22)"
+          stroke="rgba(255,140,0,0.7)" strokeWidth={r * 0.13} />
+      )}
       {/* Dark pulsing aura rings */}
-      <Circle cx={0} cy={0} r={r * 1.9} fill={auraCol2} />
-      <Circle cx={0} cy={0} r={r * 1.55} fill={auraCol} />
+      <Circle cx={0} cy={0} r={r * 1.9} fill={charging ? 'rgba(255,80,0,0.20)' : auraCol2} />
+      <Circle cx={0} cy={0} r={r * 1.55} fill={charging ? 'rgba(255,60,0,0.14)' : auraCol} />
 
       {/* Bat wings — left */}
       <Path
@@ -350,10 +355,10 @@ function BossSprite({ x, y, flash, radius, gameTime }: { x: number; y: number; f
 }
 
 function EnemySprite({
-  x, y, hp, maxHp, type, flash, radius, gameTime,
+  x, y, hp, maxHp, type, flash, radius, gameTime, charging,
 }: {
   x: number; y: number; hp: number; maxHp: number;
-  type: string; flash: boolean; radius: number; gameTime: number;
+  type: string; flash: boolean; radius: number; gameTime: number; charging?: boolean;
 }) {
   const hpR = hp / maxHp;
 
@@ -362,7 +367,7 @@ function EnemySprite({
     : type === 'demon'
     ? <DemonSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
     : type === 'boss'
-    ? <BossSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />
+    ? <BossSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} charging={charging} />
     : <GoblinSprite x={0} y={0} flash={flash} radius={radius} gameTime={gameTime} />;
 
   return (
@@ -611,7 +616,21 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
               flash={enemy.flashTimer > 0}
               radius={enemy.radius}
               gameTime={age}
+              charging={enemy.isBoss && (enemy.chargeTimer ?? 0) > 0}
             />
+          );
+        })}
+
+        {/* BOSS PROJECTILES */}
+        {(state.bossProjectiles || []).map(bp => {
+          const sc = worldToScreen(bp.pos, camera, screenW, screenH);
+          const alpha = Math.min(1, bp.life / 400);
+          return (
+            <G key={bp.id}>
+              <Circle cx={sc.x} cy={sc.y} r={bp.radius + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bp.radius} fill={`rgba(255,40,220,${alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bp.radius * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
+            </G>
           );
         })}
 

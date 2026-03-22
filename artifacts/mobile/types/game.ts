@@ -59,6 +59,18 @@ export interface Enemy {
   type: EnemyType;
   flashTimer: number;
   isBoss?: boolean;
+  abilityTimer?: number;
+  chargeTimer?: number;
+  abilityPhase?: number;
+}
+
+export interface BossProjectile {
+  id: string;
+  pos: Vec2;
+  vel: Vec2;
+  life: number;
+  radius: number;
+  damage: number;
 }
 
 export interface XpGem {
@@ -117,6 +129,7 @@ export interface GameState {
   };
   enemies: Enemy[];
   projectiles: Projectile[];
+  bossProjectiles: BossProjectile[];
   xpGems: XpGem[];
   groundEffects: GroundEffect[];
   damageNumbers: DamageNumber[];

@@ -1,6 +1,7 @@
 import {
   GameState, Vec2, Enemy, Projectile, DamageNumber, Particle,
   Weapon, EnemyType, XpGem, GroundEffect, UpgradeOption, PassiveUpgrade, PassiveType,
+  BossProjectile,
 } from '../types/game';
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 
@@ -30,6 +31,7 @@ export function initGame(): GameState {
     },
     enemies: [],
     projectiles: [],
+    bossProjectiles: [],
     xpGems: [],
     groundEffects: [],
     damageNumbers: [],
@@ -152,9 +154,12 @@ export function spawnBoss(state: GameState): GameState {
     type: 'boss',
     flashTimer: 0,
     isBoss: true,
+    abilityTimer: 3500,
+    chargeTimer: 0,
+    abilityPhase: 0,
   };
 
-  return { ...state, enemies: [boss] };
+  return { ...state, enemies: [boss], bossProjectiles: [] };
 }
 
 function createProjectile(
@@ -293,29 +298,70 @@ export function tickGame(
     invincibleTimer: Math.max(0, s.player.invincibleTimer - dt),
   };
 
+  // --- Boss Ability Tick ---
+  let newBossProjectiles: BossProjectile[] = [...s.bossProjectiles];
+  s.enemies = s.enemies.map(e => {
+    if (!e.isBoss) return e;
+    let abilityTimer = (e.abilityTimer ?? 4000) - dt;
+    let chargeTimer = Math.max(0, (e.chargeTimer ?? 0) - dt);
+    let abilityPhase = e.abilityPhase ?? 0;
+
+    if (abilityTimer <= 0) {
+      if (abilityPhase === 0) {
+        // Ring burst: fire 8 orbs in all directions
+        for (let i = 0; i < 8; i++) {
+          const angle = (i / 8) * Math.PI * 2;
+          newBossProjectiles.push({
+            id: uid(),
+            pos: { x: e.pos.x, y: e.pos.y },
+            vel: { x: Math.cos(angle) * 160, y: Math.sin(angle) * 160 },
+            life: 2400,
+            radius: 10,
+            damage: 12 + s.wave * 3,
+          });
+        }
+        abilityTimer = 6000;
+        abilityPhase = 1;
+      } else {
+        // Charge: burst of speed toward player for 1.3s
+        chargeTimer = 1300;
+        abilityTimer = 5000;
+        abilityPhase = 0;
+      }
+    }
+    return { ...e, abilityTimer, chargeTimer, abilityPhase, flashTimer: Math.max(0, e.flashTimer - dt) };
+  });
+
   // --- Move Enemies ---
   s.enemies = s.enemies.map(e => {
     const dir = normalize({ x: s.player.pos.x - e.pos.x, y: s.player.pos.y - e.pos.y });
-    const avoidance: Vec2 = { x: 0, y: 0 };
-    for (const other of s.enemies) {
-      if (other.id === e.id) continue;
-      const d = dist(e.pos, other.pos);
-      const minDist = e.radius + other.radius;
-      if (d < minDist + 4 && d > 0) {
-        avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
-        avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
+    const isCharging = e.isBoss && (e.chargeTimer ?? 0) > 0;
+
+    let fx = dir.x;
+    let fy = dir.y;
+    if (!isCharging) {
+      const avoidance: Vec2 = { x: 0, y: 0 };
+      for (const other of s.enemies) {
+        if (other.id === e.id) continue;
+        const d = dist(e.pos, other.pos);
+        const minDist = e.radius + other.radius;
+        if (d < minDist + 4 && d > 0) {
+          avoidance.x += (e.pos.x - other.pos.x) / d * 2.5;
+          avoidance.y += (e.pos.y - other.pos.y) / d * 2.5;
+        }
       }
+      fx = dir.x + avoidance.x;
+      fy = dir.y + avoidance.y;
     }
-    const fx = dir.x + avoidance.x;
-    const fy = dir.y + avoidance.y;
     const fl = Math.sqrt(fx * fx + fy * fy) || 1;
+    const effectiveSpeed = isCharging ? 300 : e.speed;
     return {
       ...e,
       pos: {
-        x: Math.max(20, Math.min(WORLD_W - 20, e.pos.x + (fx / fl) * e.speed * (dt / 1000))),
-        y: Math.max(20, Math.min(WORLD_H - 20, e.pos.y + (fy / fl) * e.speed * (dt / 1000))),
+        x: Math.max(20, Math.min(WORLD_W - 20, e.pos.x + (fx / fl) * effectiveSpeed * (dt / 1000))),
+        y: Math.max(20, Math.min(WORLD_H - 20, e.pos.y + (fy / fl) * effectiveSpeed * (dt / 1000))),
       },
-      flashTimer: Math.max(0, e.flashTimer - dt),
+      flashTimer: e.isBoss ? e.flashTimer : Math.max(0, e.flashTimer - dt),
     };
   });
 
@@ -467,6 +513,35 @@ export function tickGame(
     }
   }
 
+  // --- Boss Projectile Movement & Player Collision ---
+  newBossProjectiles = newBossProjectiles
+    .map(bp => ({
+      ...bp,
+      pos: {
+        x: bp.pos.x + bp.vel.x * (dt / 1000),
+        y: bp.pos.y + bp.vel.y * (dt / 1000),
+      },
+      life: bp.life - dt,
+    }))
+    .filter(bp =>
+      bp.life > 0 &&
+      bp.pos.x > -20 && bp.pos.x < WORLD_W + 20 &&
+      bp.pos.y > -20 && bp.pos.y < WORLD_H + 20
+    );
+
+  if (playerInvincible <= 0) {
+    for (const bp of newBossProjectiles) {
+      if (dist(s.player.pos, bp.pos) < 28 + bp.radius) {
+        const reduced = bp.damage * (1 - s.player.armor);
+        playerHp -= reduced;
+        playerInvincible = 700;
+        damageShake = 10;
+        newParticles = spawnParticles(s.player.pos, '#ff33cc', 5, newParticles);
+        break;
+      }
+    }
+  }
+
   // --- XP Gem Movement & Collection ---
   const magnetR = s.player.magnetRadius;
   let xpGained = 0;
@@ -598,6 +673,7 @@ export function tickGame(
     },
     enemies: newEnemies,
     projectiles: survivingProjectiles,
+    bossProjectiles: newBossProjectiles.slice(-40),
     xpGems: newXpGems.slice(-60),
     groundEffects: newGroundEffects,
     damageNumbers: newDamageNums.slice(-40),
