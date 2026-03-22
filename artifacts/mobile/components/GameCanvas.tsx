@@ -49,9 +49,9 @@ const WALK_FRAME_MS = 100;
 const WALK_STRIDE_START = 1;
 const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
-// All 6 frames are rendered stacked at mount (pre-loaded by iOS).
-// Only the active frame is visible — toggling opacity is a native op that
-// always repaints, unlike swapping `source` which iOS can silently cache.
+// key={frameIndex} forces a new native UIImageView each time the frame
+// changes — bypasses iOS's texture cache so the new image always shows.
+// fadeDuration={0} removes the black→image fade that iOS applies by default.
 function PlayerRNSprite({
   screenW, screenH, frameIndex, flipX, invincible,
 }: {
@@ -65,24 +65,16 @@ function PlayerRNSprite({
         position: 'absolute',
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
         top: screenH / 2 - FRAME_DISPLAY_H * 0.57,
-        width: FRAME_DISPLAY_W,
-        height: FRAME_DISPLAY_H,
         opacity: invincible ? 0.45 : 1,
         transform: [{ scaleX: flipX }],
       }}
     >
-      {WALK_FRAMES.map((frame, i) => (
-        <Image
-          key={i}
-          source={frame}
-          style={{
-            position: 'absolute',
-            width: FRAME_DISPLAY_W,
-            height: FRAME_DISPLAY_H,
-            opacity: i === frameIndex ? 1 : 0,
-          }}
-        />
-      ))}
+      <Image
+        key={frameIndex}
+        source={WALK_FRAMES[frameIndex]}
+        fadeDuration={0}
+        style={{ width: FRAME_DISPLAY_W, height: FRAME_DISPLAY_H }}
+      />
     </View>
   );
 }
