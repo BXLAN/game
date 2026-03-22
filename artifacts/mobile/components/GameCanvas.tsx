@@ -1,9 +1,8 @@
 import React, { useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon,
-  Image as SvgImage, ClipPath, Filter, FeColorMatrix,
 } from 'react-native-svg';
 
 import { GameState, Vec2, EnemyType } from '../types/game';
@@ -33,67 +32,49 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
-// --- Player Sprite — real sprite sheet with chroma-key + walk animation ---
-// Sheet layout: 6 cols × 2 rows (top row = walk right, bottom row = walk left)
-// We use top-row frames only and flip scaleX for left-facing.
-const FRAME_DISPLAY_W = 56;
-const FRAME_DISPLAY_H = 72;
-const SHEET_DISPLAY_W = FRAME_DISPLAY_W * SHEET_COLS;
-const SHEET_DISPLAY_H = FRAME_DISPLAY_H * SHEET_ROWS;
+// --- Player Sprite — React Native Image layer (rendered outside the SVG) ---
+// Sheet layout: 6 cols × 2 rows. Top row = walk frames.
+// Clipping via overflow:'hidden' View + absolute-positioned Image.
+const FRAME_DISPLAY_W = 64;
+const FRAME_DISPLAY_H = 80;
 
-function PlayerSprite({
-  x, y, invincible, moving, gameTime, facing,
+function PlayerRNSprite({
+  screenW, screenH, moving, gameTime, facing, invincible,
 }: {
-  x: number; y: number; invincible: boolean; moving: boolean; gameTime: number; facing: number;
+  screenW: number; screenH: number;
+  moving: boolean; gameTime: number; facing: number; invincible: boolean;
 }) {
-  const op = invincible ? 0.45 : 1;
-
-  // Animate through 6 walk frames at 8 fps; hold frame 0 when idle
+  // Cycle through 6 walk frames at ~8 fps; hold frame 0 when idle
   const col = moving ? Math.floor((gameTime / 125) % SHEET_COLS) : 0;
-  const row = 0; // use top row for all movement
-  const imgOffsetX = -FRAME_DISPLAY_W / 2 - col * FRAME_DISPLAY_W;
-  const imgOffsetY = -FRAME_DISPLAY_H / 2 - row * FRAME_DISPLAY_H;
-
-  // Flip sprite horizontally when facing left (cos(facing) < 0)
+  // Flip horizontally when moving left
   const flipX = Math.cos(facing) < 0 ? -1 : 1;
 
   return (
-    <G x={x} y={y} opacity={op}>
-      {/* Drop shadow */}
-      <Ellipse cx={0} cy={FRAME_DISPLAY_H / 2 - 4} rx={20} ry={6} fill="rgba(0,0,0,0.4)" />
-
-      <Defs>
-        {/* Clip to one frame cell */}
-        <ClipPath id="playerClip">
-          <Rect
-            x={-FRAME_DISPLAY_W / 2}
-            y={-FRAME_DISPLAY_H / 2}
-            width={FRAME_DISPLAY_W}
-            height={FRAME_DISPLAY_H}
-          />
-        </ClipPath>
-        {/* Chroma-key: remove lime-green background (#00FF00)
-            Alpha = 1.5R - 2G + 1.5B + 0.5  →  pure green → 0, skin/grey → ≈1 */}
-        <Filter id="chromaKey">
-          <FeColorMatrix
-            type="matrix"
-            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.5 -2 1.5 0 0.5"
-          />
-        </Filter>
-      </Defs>
-
-      {/* Sprite sheet, horizontally flipped for left-facing */}
-      <G scaleX={flipX} clipPath="url(#playerClip)" filter="url(#chromaKey)">
-        <SvgImage
-          href={PLAYER_SHEET}
-          x={imgOffsetX}
-          y={imgOffsetY}
-          width={SHEET_DISPLAY_W}
-          height={SHEET_DISPLAY_H}
-          preserveAspectRatio="none"
-        />
-      </G>
-    </G>
+    <View
+      style={{
+        position: 'absolute',
+        left: screenW / 2 - FRAME_DISPLAY_W / 2,
+        top: screenH / 2 - FRAME_DISPLAY_H / 2,
+        width: FRAME_DISPLAY_W,
+        height: FRAME_DISPLAY_H,
+        overflow: 'hidden',
+        opacity: invincible ? 0.45 : 1,
+        transform: [{ scaleX: flipX }],
+        pointerEvents: 'none',
+      }}
+    >
+      <Image
+        source={PLAYER_SHEET}
+        style={{
+          position: 'absolute',
+          left: -col * FRAME_DISPLAY_W,
+          top: 0,
+          width: FRAME_DISPLAY_W * SHEET_COLS,
+          height: FRAME_DISPLAY_H,
+        }}
+        resizeMode="stretch"
+      />
+    </View>
   );
 }
 
@@ -659,14 +640,13 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
-        {/* PLAYER */}
-        <PlayerSprite
-          x={screenW / 2}
-          y={screenH / 2}
-          invincible={state.player.invincibleTimer > 0}
-          moving={isMoving}
-          gameTime={age}
-          facing={state.player.facing}
+        {/* PLAYER shadow (rendered in SVG so it sits under enemies/gems) */}
+        <Ellipse
+          cx={screenW / 2}
+          cy={screenH / 2 + FRAME_DISPLAY_H / 2 - 6}
+          rx={22}
+          ry={7}
+          fill="rgba(0,0,0,0.4)"
         />
 
         {/* DAMAGE NUMBERS */}
@@ -703,6 +683,16 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
       </Svg>
+
+      {/* Player character — React Native Image layer on top of SVG */}
+      <PlayerRNSprite
+        screenW={screenW}
+        screenH={screenH}
+        invincible={state.player.invincibleTimer > 0}
+        moving={isMoving}
+        gameTime={age}
+        facing={state.player.facing}
+      />
     </View>
   );
 }
