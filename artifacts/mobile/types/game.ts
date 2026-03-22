@@ -59,26 +59,14 @@ export interface Enemy {
   type: EnemyType;
   flashTimer: number;
   isBoss?: boolean;
-  abilityTimer?: number;
+  bossAttackCooldown?: number;
+  chargeState?: 'idle' | 'telegraph' | 'charging';
   chargeTimer?: number;
-  abilityPhase?: number;
-}
-
-export interface BossProjectile {
-  id: string;
-  pos: Vec2;
-  vel: Vec2;
-  life: number;
-  radius: number;
-  damage: number;
-}
-
-export interface XpGem {
-  id: string;
-  pos: Vec2;
-  vel: Vec2;
-  value: number;
-  age: number;
+  chargeVel?: Vec2;
+  chargeDamage?: number;
+  slamState?: 'idle' | 'telegraph' | 'firing';
+  slamTimer?: number;
+  telegraphColor?: string;
 }
 
 export interface GroundEffect {
@@ -88,6 +76,16 @@ export interface GroundEffect {
   life: number;
   maxLife: number;
   size: number;
+}
+
+export interface BossOrb {
+  id: string;
+  pos: Vec2;
+  vel: Vec2;
+  damage: number;
+  life: number;
+  maxLife: number;
+  hit: boolean;
 }
 
 export interface DamageNumber {
@@ -129,7 +127,7 @@ export interface GameState {
   };
   enemies: Enemy[];
   projectiles: Projectile[];
-  bossProjectiles: BossProjectile[];
+  bossOrbs: BossOrb[];
   xpGems: XpGem[];
   groundEffects: GroundEffect[];
   damageNumbers: DamageNumber[];

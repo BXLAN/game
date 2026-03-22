@@ -589,6 +589,19 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           );
         })}
 
+        {/* BOSS ORBS (radial burst projectiles) */}
+        {state.bossOrbs.map(orb => {
+          const sc = worldToScreen(orb.pos, camera, screenW, screenH);
+          const alpha = Math.min(1, orb.life / (orb.maxLife * 0.3));
+          return (
+            <G key={orb.id}>
+              <Circle cx={sc.x} cy={sc.y} r={9} fill="#cc44ff" opacity={alpha * 0.35} />
+              <Circle cx={sc.x} cy={sc.y} r={6} fill="#ee88ff" opacity={alpha * 0.7} />
+              <Circle cx={sc.x} cy={sc.y} r={3} fill="#ffffff" opacity={alpha} />
+            </G>
+          );
+        })}
+
         {/* PROJECTILES */}
         {state.projectiles.map(proj => {
           const sc = worldToScreen(proj.pos, camera, screenW, screenH);
@@ -607,29 +620,49 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* ENEMIES */}
         {state.enemies.map(enemy => {
           const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
+          const isTelegraphing = enemy.isBoss && enemy.telegraphColor != null;
+          const isCharging = enemy.isBoss && enemy.chargeState === 'charging';
           return (
-            <EnemySprite
-              key={enemy.id}
-              x={sc.x} y={sc.y}
-              hp={enemy.hp} maxHp={enemy.maxHp}
-              type={enemy.type}
-              flash={enemy.flashTimer > 0}
-              radius={enemy.radius}
-              gameTime={age}
-              charging={enemy.isBoss && (enemy.chargeTimer ?? 0) > 0}
-            />
+            <G key={enemy.id}>
+              {isTelegraphing && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.55}
+                  fill="none"
+                  stroke={enemy.telegraphColor}
+                  strokeWidth={3}
+                  opacity={0.85}
+                />
+              )}
+              {isCharging && (
+                <Circle
+                  cx={sc.x} cy={sc.y}
+                  r={enemy.radius * 1.8}
+                  fill={enemy.telegraphColor ?? '#ffdd00'}
+                  opacity={0.22}
+                />
+              )}
+              <EnemySprite
+                x={sc.x} y={sc.y}
+                hp={enemy.hp} maxHp={enemy.maxHp}
+                type={enemy.type}
+                flash={enemy.flashTimer > 0 || isCharging}
+                radius={enemy.radius}
+                gameTime={age}
+              />
+            </G>
           );
         })}
 
-        {/* BOSS PROJECTILES */}
-        {(state.bossProjectiles || []).map(bp => {
-          const sc = worldToScreen(bp.pos, camera, screenW, screenH);
-          const alpha = Math.min(1, bp.life / 400);
+        {/* BOSS ORBS */}
+        {(state.bossOrbs || []).map(bo => {
+          const sc = worldToScreen(bo.pos, camera, screenW, screenH);
+          const alpha = Math.min(1, bo.life / 400);
           return (
-            <G key={bp.id}>
-              <Circle cx={sc.x} cy={sc.y} r={bp.radius + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
-              <Circle cx={sc.x} cy={sc.y} r={bp.radius} fill={`rgba(255,40,220,${alpha})`} />
-              <Circle cx={sc.x} cy={sc.y} r={bp.radius * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
+            <G key={bo.id}>
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius + 6} fill={`rgba(220,0,180,${0.25 * alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius} fill={`rgba(255,40,220,${alpha})`} />
+              <Circle cx={sc.x} cy={sc.y} r={bo.radius * 0.45} fill={`rgba(255,255,255,${0.8 * alpha})`} />
             </G>
           );
         })}

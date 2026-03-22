@@ -141,6 +141,24 @@ export default function GameScreen() {
     }, cfg.interval);
   }, []);
 
+  const startBossPhaseSpawning = useCallback((wave: number) => {
+    if (spawnIntervalRef.current) clearInterval(spawnIntervalRef.current);
+    const reducedCount = Math.max(1, Math.floor(getSpawnConfig(wave).count * 0.4));
+    const reducedInterval = Math.max(3500, getSpawnConfig(wave).interval * 1.8);
+
+    spawnIntervalRef.current = setInterval(() => {
+      const cur = gameStateRef.current;
+      if (cur.phase !== 'boss' || cur.paused) return;
+      const regularEnemyCount = cur.enemies.filter(e => !e.isBoss).length;
+      if (regularEnemyCount < 20) {
+        setGameState(prev => {
+          if (prev.phase !== 'boss') return prev;
+          return spawnEnemies(prev, reducedCount);
+        });
+      }
+    }, reducedInterval);
+  }, []);
+
   const gameLoop = useCallback(() => {
     if (!isRunningRef.current) return;
 
@@ -149,18 +167,20 @@ export default function GameScreen() {
     const dt = Math.min(now - lastTickRef.current, 80);
     lastTickRef.current = now;
 
+    let bossPhaseStarted = false;
+    let bossWave = 1;
+
     setGameState(prev => {
       if ((prev.phase !== 'playing' && prev.phase !== 'boss') || prev.paused) return prev;
 
       const next = tickGame(prev, dt, joystickRef.current, weaponCooldownsRef);
 
-      // Detect transition into boss phase — stop spawner and spawn boss
+      // Detect transition into boss phase — spawn boss alongside remaining enemies
       if (prev.phase === 'playing' && next.phase === 'boss') {
-        if (spawnIntervalRef.current) {
-          clearInterval(spawnIntervalRef.current);
-          spawnIntervalRef.current = null;
-        }
-        return spawnBoss(next);
+        const bossState = spawnBoss(next);
+        bossPhaseStarted = true;
+        bossWave = bossState.wave;
+        return bossState;
       }
 
       if (next.phase === 'gameover') {
@@ -174,10 +194,15 @@ export default function GameScreen() {
       return next;
     });
 
+    // Start reduced boss-phase spawning outside the state updater
+    if (bossPhaseStarted) {
+      startBossPhaseSpawning(bossWave);
+    }
+
     if (isRunningRef.current) {
       rafRef.current = requestAnimationFrame(gameLoop);
     }
-  }, [bestScore]);
+  }, [bestScore, startBossPhaseSpawning]);
 
   const startGame = useCallback(() => {
     stopAll();

@@ -1,7 +1,6 @@
 import {
   GameState, Vec2, Enemy, Projectile, DamageNumber, Particle,
-  Weapon, EnemyType, XpGem, GroundEffect, UpgradeOption, PassiveUpgrade, PassiveType,
-  BossProjectile,
+  Weapon, EnemyType, XpGem, GroundEffect, BossOrb, UpgradeOption, PassiveUpgrade, PassiveType,
 } from '../types/game';
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 
@@ -31,7 +30,7 @@ export function initGame(): GameState {
     },
     enemies: [],
     projectiles: [],
-    bossProjectiles: [],
+    bossOrbs: [],
     xpGems: [],
     groundEffects: [],
     damageNumbers: [],
@@ -154,12 +153,15 @@ export function spawnBoss(state: GameState): GameState {
     type: 'boss',
     flashTimer: 0,
     isBoss: true,
-    abilityTimer: 3500,
+    bossAttackCooldown: 2000,
+    chargeState: 'idle',
     chargeTimer: 0,
-    abilityPhase: 0,
+    slamState: 'idle',
+    slamTimer: 0,
+    telegraphColor: undefined,
   };
 
-  return { ...state, enemies: [boss], bossProjectiles: [] };
+  return { ...state, enemies: [...state.enemies, boss], bossOrbs: [] };
 }
 
 function createProjectile(
@@ -298,42 +300,118 @@ export function tickGame(
     invincibleTimer: Math.max(0, s.player.invincibleTimer - dt),
   };
 
-  // --- Boss Ability Tick ---
-  let newBossProjectiles: BossProjectile[] = [...s.bossProjectiles];
-  s.enemies = s.enemies.map(e => {
-    if (!e.isBoss) return e;
-    let abilityTimer = (e.abilityTimer ?? 4000) - dt;
-    let chargeTimer = Math.max(0, (e.chargeTimer ?? 0) - dt);
-    let abilityPhase = e.abilityPhase ?? 0;
+  // --- Move Enemies & Boss AI ---
+  const CHARGE_TELEGRAPH_MS = 700;
+  const CHARGE_DURATION_MS = 500;
+  const SLAM_TELEGRAPH_MS = 900;
+  const SLAM_FIRE_MS = 200;
+  const BOSS_ATTACK_BASE_INTERVAL = 4500;
 
-    if (abilityTimer <= 0) {
-      if (abilityPhase === 0) {
-        // Ring burst: fire 8 orbs in all directions
-        for (let i = 0; i < 8; i++) {
-          const angle = (i / 8) * Math.PI * 2;
-          newBossProjectiles.push({
-            id: uid(),
-            pos: { x: e.pos.x, y: e.pos.y },
-            vel: { x: Math.cos(angle) * 160, y: Math.sin(angle) * 160 },
-            life: 2400,
-            radius: 10,
-            damage: 12 + s.wave * 3,
-          });
+  let bossAoeProjectiles: { pos: Vec2; vel: Vec2; damage: number }[] = [];
+  s.enemies = s.enemies.map(e => {
+    if (e.isBoss) {
+      // --- Boss special attack AI ---
+      const wave = s.wave;
+      const attackInterval = Math.max(2000, BOSS_ATTACK_BASE_INTERVAL - wave * 300);
+      let bossAttackCooldown = (e.bossAttackCooldown ?? attackInterval) - dt;
+      let chargeState = e.chargeState ?? 'idle';
+      let chargeTimer = (e.chargeTimer ?? 0) - dt;
+      let chargeVel = e.chargeVel;
+      let slamState = e.slamState ?? 'idle';
+      let slamTimer = (e.slamTimer ?? 0) - dt;
+      let telegraphColor = e.telegraphColor;
+      let pos = { ...e.pos };
+      let vel = { ...e.vel };
+
+      // Tick charge attack state machine
+      if (chargeState === 'telegraph') {
+        telegraphColor = '#ff8800';
+        if (chargeTimer <= 0) {
+          // Lock target and launch charge
+          const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
+          chargeVel = { x: dir.x * 700, y: dir.y * 700 };
+          chargeState = 'charging';
+          chargeTimer = CHARGE_DURATION_MS;
         }
-        abilityTimer = 6000;
-        abilityPhase = 1;
-      } else {
-        // Charge: burst of speed toward player for 1.3s
-        chargeTimer = 1300;
-        abilityTimer = 5000;
-        abilityPhase = 0;
+      } else if (chargeState === 'charging') {
+        telegraphColor = '#ffdd00';
+        if (chargeVel) {
+          pos = {
+            x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + chargeVel.x * (dt / 1000))),
+            y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + chargeVel.y * (dt / 1000))),
+          };
+        }
+        if (chargeTimer <= 0) {
+          chargeState = 'idle';
+          chargeVel = undefined;
+          telegraphColor = undefined;
+        }
       }
-    }
-    return { ...e, abilityTimer, chargeTimer, abilityPhase, flashTimer: Math.max(0, e.flashTimer - dt) };
-  });
 
-  // --- Move Enemies ---
-  s.enemies = s.enemies.map(e => {
+      // Tick slam attack state machine
+      if (slamState === 'telegraph') {
+        telegraphColor = telegraphColor ?? '#cc00ff';
+        if (slamTimer <= 0) {
+          slamState = 'firing';
+          slamTimer = SLAM_FIRE_MS;
+          // Fire radial projectile burst — collected outside the map, applied after
+          const burstCount = 8 + Math.min(wave * 2, 12);
+          for (let i = 0; i < burstCount; i++) {
+            const angle = (i / burstCount) * Math.PI * 2;
+            const speed = 220 + wave * 15;
+            bossAoeProjectiles.push({
+              pos: { x: pos.x, y: pos.y },
+              vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
+              damage: (12 + wave * 4),
+            });
+          }
+        }
+      } else if (slamState === 'firing') {
+        if (slamTimer <= 0) {
+          slamState = 'idle';
+          telegraphColor = undefined;
+        }
+      }
+
+      // When cooldown expires, pick next attack
+      if (bossAttackCooldown <= 0 && chargeState === 'idle' && slamState === 'idle') {
+        bossAttackCooldown = attackInterval;
+        if (Math.random() < 0.5) {
+          chargeState = 'telegraph';
+          chargeTimer = CHARGE_TELEGRAPH_MS;
+        } else {
+          slamState = 'telegraph';
+          slamTimer = SLAM_TELEGRAPH_MS;
+        }
+      }
+
+      // Normal boss movement (slower when telegraphing)
+      let moveSpeed = e.speed;
+      if (chargeState === 'telegraph' || slamState === 'telegraph') moveSpeed *= 0.3;
+      if (chargeState !== 'charging') {
+        const dir = normalize({ x: s.player.pos.x - pos.x, y: s.player.pos.y - pos.y });
+        pos = {
+          x: Math.max(e.radius, Math.min(WORLD_W - e.radius, pos.x + dir.x * moveSpeed * (dt / 1000))),
+          y: Math.max(e.radius, Math.min(WORLD_H - e.radius, pos.y + dir.y * moveSpeed * (dt / 1000))),
+        };
+      }
+
+      return {
+        ...e,
+        pos,
+        vel,
+        flashTimer: Math.max(0, e.flashTimer - dt),
+        bossAttackCooldown,
+        chargeState,
+        chargeTimer,
+        chargeVel,
+        slamState,
+        slamTimer,
+        telegraphColor,
+      };
+    }
+
+    // --- Regular enemy movement ---
     const dir = normalize({ x: s.player.pos.x - e.pos.x, y: s.player.pos.y - e.pos.y });
     const isCharging = e.isBoss && (e.chargeTimer ?? 0) > 0;
 
@@ -502,44 +580,58 @@ export function tickGame(
   if (playerInvincible <= 0) {
     for (const e of newEnemies) {
       if (dist(s.player.pos, e.pos) < 28 + e.radius) {
-        const rawDmg = e.damage * (dt / 1000);
+        const isCharging = e.isBoss && e.chargeState === 'charging';
+        const rawDmg = isCharging
+          ? e.damage * 2.5
+          : e.damage * (dt / 1000);
         const reduced = rawDmg * (1 - s.player.armor);
         playerHp -= reduced;
-        playerInvincible = 600;
-        damageShake = 9;
-        newParticles = spawnParticles(s.player.pos, '#ff3333', 4, newParticles);
+        playerInvincible = isCharging ? 800 : 600;
+        damageShake = isCharging ? 14 : 9;
+        newParticles = spawnParticles(s.player.pos, '#ff3333', isCharging ? 8 : 4, newParticles);
         break;
       }
     }
   }
 
-  // --- Boss Projectile Movement & Player Collision ---
-  newBossProjectiles = newBossProjectiles
-    .map(bp => ({
-      ...bp,
+  // --- Boss AoE Orbs: spawn new ones from this frame, move existing, check collision ---
+  let newBossOrbs: BossOrb[] = s.bossOrbs
+    .map(orb => ({
+      ...orb,
       pos: {
-        x: bp.pos.x + bp.vel.x * (dt / 1000),
-        y: bp.pos.y + bp.vel.y * (dt / 1000),
+        x: orb.pos.x + orb.vel.x * (dt / 1000),
+        y: orb.pos.y + orb.vel.y * (dt / 1000),
       },
-      life: bp.life - dt,
+      life: orb.life - dt,
     }))
-    .filter(bp =>
-      bp.life > 0 &&
-      bp.pos.x > -20 && bp.pos.x < WORLD_W + 20 &&
-      bp.pos.y > -20 && bp.pos.y < WORLD_H + 20
-    );
+    .filter(orb => orb.life > 0 && orb.pos.x > 0 && orb.pos.x < WORLD_W && orb.pos.y > 0 && orb.pos.y < WORLD_H && !orb.hit);
+
+  for (const raw of bossAoeProjectiles) {
+    newBossOrbs.push({
+      id: uid(),
+      pos: { ...raw.pos },
+      vel: { ...raw.vel },
+      damage: raw.damage,
+      life: 2200,
+      maxLife: 2200,
+      hit: false,
+    });
+  }
 
   if (playerInvincible <= 0) {
-    for (const bp of newBossProjectiles) {
-      if (dist(s.player.pos, bp.pos) < 28 + bp.radius) {
-        const reduced = bp.damage * (1 - s.player.armor);
+    for (let i = 0; i < newBossOrbs.length; i++) {
+      const orb = newBossOrbs[i];
+      if (dist(s.player.pos, orb.pos) < 20) {
+        const reduced = orb.damage * (1 - s.player.armor);
         playerHp -= reduced;
-        playerInvincible = 700;
-        damageShake = 10;
-        newParticles = spawnParticles(s.player.pos, '#ff33cc', 5, newParticles);
+        playerInvincible = 400;
+        damageShake = 7;
+        newParticles = spawnParticles(s.player.pos, "#cc44ff", 5, newParticles);
+        newBossOrbs[i] = { ...orb, hit: true };
         break;
       }
     }
+    newBossOrbs = newBossOrbs.filter(o => !o.hit);
   }
 
   // --- XP Gem Movement & Collection ---
@@ -645,7 +737,8 @@ export function tickGame(
     // In boss phase: check if the boss was just killed (no boss enemies remain)
     const bossAlive = newEnemies.some(e => e.isBoss);
     if (!bossAlive) {
-      // Boss defeated — advance wave and go to upgrade
+      // Boss defeated — advance wave and go to upgrade; clear boss orbs
+      newBossOrbs = [];
       wave = s.wave + 1;
       waveTimer = 45000 + wave * 5000;
       const choices = pickUpgradeChoices(s.weapons, s.player.passives);
@@ -673,7 +766,7 @@ export function tickGame(
     },
     enemies: newEnemies,
     projectiles: survivingProjectiles,
-    bossProjectiles: newBossProjectiles.slice(-40),
+    bossOrbs: newBossOrbs.slice(-80),
     xpGems: newXpGems.slice(-60),
     groundEffects: newGroundEffects,
     damageNumbers: newDamageNums.slice(-40),
