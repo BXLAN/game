@@ -361,12 +361,12 @@ function nearestEnemy(pos: Vec2, enemies: Enemy[]): Enemy | null {
   return best;
 }
 
-function spawnParticles(pos: Vec2, color: string, count: number, particles: Particle[]): Particle[] {
-  const result = [...particles];
+// Mutates the working copy directly — callers already hold a fresh copy so no extra spread needed
+function spawnParticles(pos: Vec2, color: string, count: number, particles: Particle[]): void {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
     const speed = 50 + Math.random() * 100;
-    result.push({
+    particles.push({
       id: uid(),
       pos: { x: pos.x, y: pos.y },
       vel: { x: Math.cos(angle) * speed, y: Math.sin(angle) * speed },
@@ -376,15 +376,13 @@ function spawnParticles(pos: Vec2, color: string, count: number, particles: Part
       maxLife: 900,
     });
   }
-  return result;
 }
 
-function dropXpGems(pos: Vec2, count: number, valueEach: number, gems: XpGem[]): XpGem[] {
-  const result = [...gems];
+function dropXpGems(pos: Vec2, count: number, valueEach: number, gems: XpGem[]): void {
   for (let i = 0; i < count; i++) {
     const angle = Math.random() * Math.PI * 2;
     const spd = 60 + Math.random() * 80;
-    result.push({
+    gems.push({
       id: uid(),
       pos: { x: pos.x + (Math.random() - 0.5) * 20, y: pos.y + (Math.random() - 0.5) * 20 },
       vel: { x: Math.cos(angle) * spd, y: Math.sin(angle) * spd },
@@ -392,7 +390,6 @@ function dropXpGems(pos: Vec2, count: number, valueEach: number, gems: XpGem[]):
       age: 0,
     });
   }
-  return result;
 }
 
 type CooldownsRef = { current: Record<string, number> };
@@ -610,8 +607,8 @@ export function tickGame(
             score += 10 * s.wave;
             const gemCount = 2 + Math.floor(Math.random() * 2);
             const gemValue = 8 + s.wave * 2;
-            newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
-            newParticles = spawnParticles(enemy.pos, "#ff8800", 14, newParticles);
+            dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
+            spawnParticles(enemy.pos, "#ff8800", 14, newParticles);
             newGroundEffects.push({
               id: uid(),
               pos: { ...enemy.pos },
@@ -628,13 +625,13 @@ export function tickGame(
             score += (10 + (enemy.isBoss ? 200 : 0)) * s.wave;
             const gemCount = enemy.isBoss ? 12 : (2 + Math.floor(Math.random() * 2));
             const gemValue = enemy.isBoss ? 15 : (8 + s.wave * 2);
-            newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
+            dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
             const deathColor = enemy.type === "skeleton" || enemy.type === "exploder" ? "#ddddcc"
               : enemy.type === "demon" ? "#cc2222"
               : enemy.type === "boss" ? "#ff4444"
               : enemy.type === "shaman" ? "#aa44ff"
               : "#cc7744";
-            newParticles = spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
+            spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
 
             // Boss gold drop: base 50 + 25 per wave, so later bosses reward more
             if (enemy.isBoss) {
@@ -651,7 +648,6 @@ export function tickGame(
                 color: "#ffdd00",
               });
             }
-          }
           }
         } else {
           newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120 });
@@ -696,7 +692,7 @@ export function tickGame(
         playerHp -= reduced;
         playerInvincible = isCharging ? 800 : 600;
         damageShake = isCharging ? 14 : 9;
-        newParticles = spawnParticles(s.player.pos, '#ff3333', isCharging ? 8 : 4, newParticles);
+        spawnParticles(s.player.pos, '#ff3333', isCharging ? 8 : 4, newParticles);
         break;
       }
     }
@@ -708,7 +704,7 @@ export function tickGame(
         playerHp -= explodeDmg;
         playerInvincible = 600;
         damageShake = 11;
-        newParticles = spawnParticles(s.player.pos, '#ff8800', 6, newParticles);
+        spawnParticles(s.player.pos, '#ff8800', 6, newParticles);
         break;
       }
     }
@@ -746,7 +742,7 @@ export function tickGame(
         playerHp -= reduced;
         playerInvincible = 400;
         damageShake = 7;
-        newParticles = spawnParticles(s.player.pos, '#cc44ff', 5, newParticles);
+        spawnParticles(s.player.pos, '#cc44ff', 5, newParticles);
         newBossOrbs[i] = { ...orb, hit: true };
         break;
       }
@@ -801,7 +797,7 @@ export function tickGame(
     xpToNext = Math.round(xpToNext * 1.35);
     maxHp += 10;
     shouldUpgrade = true;
-    newParticles = spawnParticles(s.player.pos, '#44aaff', 10, newParticles);
+    spawnParticles(s.player.pos, '#44aaff', 10, newParticles);
   }
 
   // --- Update Ground Effects ---
@@ -875,11 +871,11 @@ export function tickGame(
     },
     enemies: newEnemies,
     projectiles: survivingProjectiles,
-    bossOrbs: newBossOrbs.slice(-80),
+    bossOrbs: newBossOrbs.slice(-40),
     xpGems: newXpGems.slice(-60),
     groundEffects: newGroundEffects,
-    damageNumbers: newDamageNums.slice(-40),
-    particles: newParticles.slice(-120),
+    damageNumbers: newDamageNums.slice(-20),
+    particles: newParticles.slice(-60),
     kills,
     score,
     wave,

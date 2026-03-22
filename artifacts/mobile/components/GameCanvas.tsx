@@ -24,6 +24,12 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
+// Skip rendering entities outside this padded viewport — biggest perf win for SVG
+const CULL_PAD = 80;
+function isVisible(sc: Vec2, sw: number, sh: number): boolean {
+  return sc.x > -CULL_PAD && sc.x < sw + CULL_PAD && sc.y > -CULL_PAD && sc.y < sh + CULL_PAD;
+}
+
 // --- Player Sprite — pre-split individual frame images ---
 // The sprite sheet (1260×691, 6 cols × 2 rows) has a 178px black border on the left,
 // so equal 210px divisions were wrong. scripts/extract-frames.js crops the real green
@@ -629,6 +635,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* GROUND EFFECTS */}
         {state.groundEffects.map(ge => {
           const sc = worldToScreen(ge.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const alpha = ge.life / ge.maxLife;
           if (ge.type === 'scorch') {
             return (
@@ -689,12 +696,14 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* XP GEMS */}
         {state.xpGems.map(gem => {
           const sc = worldToScreen(gem.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           return <XpGemSprite key={gem.id} x={sc.x} y={sc.y} value={gem.value} />;
         })}
 
         {/* PARTICLES */}
         {state.particles.map(p => {
           const sc = worldToScreen(p.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const alpha = Math.max(0, p.life / p.maxLife);
           const particleSize = Math.max(1, p.size * alpha);
           return (
@@ -713,6 +722,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* BOSS ORBS (radial burst projectiles) */}
         {state.bossOrbs.map(orb => {
           const sc = worldToScreen(orb.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const alpha = Math.min(1, orb.life / (orb.maxLife * 0.3));
           return (
             <G key={orb.id}>
@@ -726,6 +736,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* PROJECTILES */}
         {state.projectiles.map(proj => {
           const sc = worldToScreen(proj.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const projAge = proj.maxLife - proj.life;
           if (proj.weaponType === 'chakram')
             return <ChakramSprite key={proj.id} x={sc.x} y={sc.y} age={projAge} />;
@@ -741,6 +752,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* ENEMIES */}
         {state.enemies.map(enemy => {
           const sc = worldToScreen(enemy.pos, camera, screenW, screenH);
+          if (!enemy.isBoss && !isVisible(sc, screenW, screenH)) return null;
           const isTelegraphing = enemy.isBoss && enemy.telegraphColor != null;
           const isCharging = enemy.isBoss && enemy.chargeState === 'charging';
           const isDemonWindup = enemy.type === 'demon' && enemy.abilityState === 'windup';
@@ -828,6 +840,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* BOSS ORBS */}
         {(state.bossOrbs || []).map(bo => {
           const sc = worldToScreen(bo.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const alpha = Math.min(1, bo.life / 400);
           return (
             <G key={bo.id}>
@@ -850,6 +863,7 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {/* DAMAGE NUMBERS */}
         {state.damageNumbers.map(dn => {
           const sc = worldToScreen(dn.pos, camera, screenW, screenH);
+          if (!isVisible(sc, screenW, screenH)) return null;
           const progress = dn.age / dn.maxAge;
           const isGoldDrop = dn.color === '#ffdd00';
           const sy = sc.y - progress * (isGoldDrop ? 70 : 55);
