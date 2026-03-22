@@ -1,4 +1,4 @@
-import React, { useMemo, memo } from 'react';
+import React, { useMemo, memo, useState, useEffect } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
@@ -48,13 +48,35 @@ const FRAME_NATURAL_H = 342;
 const FRAME_DISPLAY_W = 44;
 const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (FRAME_NATURAL_H / FRAME_NATURAL_W)); // 100
 
-// memo: only re-renders when frameIndex, flipX, or invincible change (~8 fps)
+// Self-contained walk animation — driven by its own 100ms interval so it never
+// stalls waiting for a game-state frame boundary. Starts at frame 1 immediately
+// when movement begins (skips frame 0 idle pose during walking).
+const WALK_INTERVAL_MS = 100;
+const WALK_START_FRAME = 1; // frames 1-5 are walking; 0 is idle
+
 const PlayerRNSprite = memo(function PlayerRNSprite({
-  screenW, screenH, frameIndex, flipX, invincible,
+  screenW, screenH, isMoving, flipX, invincible,
 }: {
   screenW: number; screenH: number;
-  frameIndex: number; flipX: number; invincible: boolean;
+  isMoving: boolean; flipX: number; invincible: boolean;
 }) {
+  const [frameIndex, setFrameIndex] = useState(0);
+
+  useEffect(() => {
+    if (!isMoving) {
+      setFrameIndex(0);
+      return;
+    }
+    // Jump immediately to first walk frame so animation starts with zero delay
+    setFrameIndex(WALK_START_FRAME);
+    let frame = WALK_START_FRAME;
+    const id = setInterval(() => {
+      frame = frame >= WALK_FRAMES.length - 1 ? WALK_START_FRAME : frame + 1;
+      setFrameIndex(frame);
+    }, WALK_INTERVAL_MS);
+    return () => clearInterval(id);
+  }, [isMoving]);
+
   return (
     <View
       pointerEvents="none"
@@ -541,8 +563,6 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
   const isMoving = state.walkTime > 0;
-  // Precompute stable scalar props for the sprite — only changes at ~8fps or on direction change
-  const spriteFrameIndex = isMoving ? Math.floor((state.walkTime / 125) % WALK_FRAMES.length) : 0;
   // Sprite frames face LEFT; flip horizontally only when moving right.
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
@@ -798,11 +818,11 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         })}
       </Svg>
 
-      {/* Player character — expo-image layer, memo'd to ~8fps re-renders */}
+      {/* Player character — self-animating sprite with internal 100ms timer */}
       <PlayerRNSprite
         screenW={screenW}
         screenH={screenH}
-        frameIndex={spriteFrameIndex}
+        isMoving={isMoving}
         flipX={spriteFlipX}
         invincible={state.player.invincibleTimer > 0}
       />
