@@ -5,7 +5,7 @@ import {
 import { createWeapon, ALL_WEAPON_TYPES, createPassive, ALL_PASSIVE_TYPES } from './weaponDefs';
 
 const WORLD_W = 1600;
-const WORLD_H = 1600;
+const WORLD_H = 900;
 
 export { WORLD_W, WORLD_H };
 

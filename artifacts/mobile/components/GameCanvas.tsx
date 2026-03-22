@@ -2,23 +2,18 @@ import React, { useMemo, memo, useRef } from 'react';
 import { View, StyleSheet, Image } from 'react-native';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
-  LinearGradient, Text as SvgText, Path, Polygon,
+  LinearGradient, Text as SvgText, Path, Polygon, Image as SvgImage,
 } from 'react-native-svg';
 
 import { GameState, Vec2, EnemyType } from '../types/game';
 import { WORLD_W, WORLD_H } from '../engine/gameLogic';
 
+const MAP_BG = require('../assets/map_background.jpg');
+
 interface Props {
   state: GameState;
   screenW: number;
   screenH: number;
-}
-
-const TILE_SIZE = 80;
-
-function seededRand(seed: number) {
-  const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
-  return x - Math.floor(x);
 }
 
 function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH: number): Vec2 {
@@ -487,62 +482,6 @@ function XpGemSprite({ x, y, value }: { x: number; y: number; value: number }) {
   );
 }
 
-// --- Environment Decorations ---
-function GrassTree({ x, y, s }: { x: number; y: number; s: number }) {
-  return (
-    <G x={x} y={y}>
-      <Ellipse cx={2 * s} cy={4 * s} rx={14 * s} ry={5 * s} fill="rgba(0,0,0,0.35)" />
-      <Rect x={-5 * s} y={-10 * s} width={10 * s} height={14 * s} fill="#5a3a1a" rx={2} />
-      <Rect x={-3 * s} y={-8 * s} width={3 * s} height={12 * s} fill="#7a5530" rx={1} opacity={0.6} />
-      <Ellipse cx={0} cy={-22 * s} rx={22 * s} ry={18 * s} fill="#1a7a22" />
-      <Ellipse cx={0} cy={-24 * s} rx={18 * s} ry={14 * s} fill="#22aa2a" />
-      <Ellipse cx={0} cy={-26 * s} rx={12 * s} ry={9 * s} fill="#33cc33" />
-      <Circle cx={-4 * s} cy={-28 * s} r={4 * s} fill="#55ee55" opacity={0.7} />
-      <Circle cx={5 * s} cy={-25 * s} r={3 * s} fill="#55ee55" opacity={0.6} />
-      <Ellipse cx={0} cy={-22 * s} rx={22 * s} ry={18 * s} fill="none" stroke="#115511" strokeWidth={2 * s} opacity={0.5} />
-    </G>
-  );
-}
-
-function Mushroom({ x, y, s }: { x: number; y: number; s: number }) {
-  return (
-    <G x={x} y={y}>
-      <Ellipse cx={0} cy={2 * s} rx={8 * s} ry={3 * s} fill="rgba(0,0,0,0.3)" />
-      <Rect x={-4 * s} y={-8 * s} width={8 * s} height={10 * s} fill="#ddd0b0" rx={2} />
-      <Ellipse cx={0} cy={-12 * s} rx={14 * s} ry={9 * s} fill="#cc2222" />
-      <Ellipse cx={0} cy={-13 * s} rx={10 * s} ry={6 * s} fill="#ee4444" opacity={0.6} />
-      <Circle cx={-5 * s} cy={-14 * s} r={2.5 * s} fill="#ffffff" opacity={0.9} />
-      <Circle cx={3 * s} cy={-16 * s} r={2 * s} fill="#ffffff" opacity={0.9} />
-      <Circle cx={6 * s} cy={-11 * s} r={1.5 * s} fill="#ffffff" opacity={0.8} />
-    </G>
-  );
-}
-
-function Rock({ x, y, s }: { x: number; y: number; s: number }) {
-  return (
-    <G x={x} y={y}>
-      <Ellipse cx={2 * s} cy={2 * s} rx={18 * s} ry={11 * s} fill="rgba(0,0,0,0.3)" />
-      <Ellipse cx={0} cy={0} rx={17 * s} ry={10 * s} fill="#7a7a88" />
-      <Ellipse cx={-3 * s} cy={-2 * s} rx={11 * s} ry={7 * s} fill="#9a9aaa" />
-      <Rect x={-7 * s} y={-5 * s} width={5 * s} height={2 * s} fill="#ccccdd" rx={1} opacity={0.7} />
-      <Ellipse cx={0} cy={0} rx={17 * s} ry={10 * s} fill="none" stroke="#44445a" strokeWidth={1.5 * s} opacity={0.6} />
-    </G>
-  );
-}
-
-function Flower({ x, y, s, col }: { x: number; y: number; s: number; col: string }) {
-  return (
-    <G x={x} y={y}>
-      <Ellipse cx={0} cy={2 * s} rx={4 * s} ry={2 * s} fill="rgba(0,0,0,0.2)" />
-      <Rect x={-2 * s} y={-12 * s} width={4 * s} height={14 * s} fill="#228822" rx={1} />
-      <Circle cx={0} cy={-16 * s} r={8 * s} fill={col} opacity={0.9} />
-      <Circle cx={0} cy={-16 * s} r={5 * s} fill={col} />
-      <Circle cx={0} cy={-16 * s} r={3.5 * s} fill="#ffee88" />
-      <Circle cx={0} cy={-16 * s} r={2 * s} fill="#ffdd00" />
-    </G>
-  );
-}
-
 export default function GameCanvas({ state, screenW, screenH }: Props) {
   const camera = state.player.pos;
   const age = state.gameTime;
@@ -567,71 +506,8 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   // Sprite frames face LEFT; flip horizontally only when moving right.
   const spriteFlipX = Math.cos(state.player.facing) < 0 ? 1 : -1;
 
-  // Background grass tiles
-  const tiles = useMemo(() => {
-    const t: Array<{ x: number; y: number; shade: number }> = [];
-    const startTX = Math.floor((camera.x - screenW / 2) / TILE_SIZE) - 1;
-    const startTY = Math.floor((camera.y - screenH / 2) / TILE_SIZE) - 1;
-    const countX = Math.ceil(screenW / TILE_SIZE) + 3;
-    const countY = Math.ceil(screenH / TILE_SIZE) + 3;
-
-    for (let tx = startTX; tx < startTX + countX; tx++) {
-      for (let ty = startTY; ty < startTY + countY; ty++) {
-        t.push({ x: tx, y: ty, shade: seededRand(tx * 997 + ty * 571) });
-      }
-    }
-    return t;
-  }, [Math.floor(camera.x / TILE_SIZE), Math.floor(camera.y / TILE_SIZE)]);
-
-  // Tile detail patches
-  const tileDetails = useMemo(() => {
-    const d: Array<{ x: number; y: number; dx: number; dy: number; w: number; h: number }> = [];
-    const startTX = Math.floor((camera.x - screenW / 2) / TILE_SIZE) - 1;
-    const startTY = Math.floor((camera.y - screenH / 2) / TILE_SIZE) - 1;
-    const countX = Math.ceil(screenW / TILE_SIZE) + 3;
-    const countY = Math.ceil(screenH / TILE_SIZE) + 3;
-    for (let tx = startTX; tx < startTX + countX; tx++) {
-      for (let ty = startTY; ty < startTY + countY; ty++) {
-        const r = seededRand(tx * 1237 + ty * 853 + 7);
-        if (r < 0.4) {
-          d.push({
-            x: tx, y: ty,
-            dx: seededRand(tx * 431 + ty * 313) * 60,
-            dy: seededRand(tx * 571 + ty * 227) * 60,
-            w: 12 + seededRand(tx * 311 + ty * 179) * 28,
-            h: 8 + seededRand(tx * 251 + ty * 137) * 20,
-          });
-        }
-      }
-    }
-    return d;
-  }, [Math.floor(camera.x / TILE_SIZE), Math.floor(camera.y / TILE_SIZE)]);
-
-  // Decorations
-  const decorations = useMemo(() => {
-    const d: Array<{ wx: number; wy: number; type: number; scale: number }> = [];
-    const gridSize = 130;
-    const startGX = Math.floor((camera.x - screenW * 0.75) / gridSize) - 1;
-    const startGY = Math.floor((camera.y - screenH * 0.75) / gridSize) - 1;
-    const countX = Math.ceil(screenW * 1.5 / gridSize) + 2;
-    const countY = Math.ceil(screenH * 1.5 / gridSize) + 2;
-
-    for (let gx = startGX; gx < startGX + countX; gx++) {
-      for (let gy = startGY; gy < startGY + countY; gy++) {
-        const seed = gx * 7919 + gy * 6271;
-        const r = seededRand(seed);
-        if (r < 0.3) {
-          d.push({
-            wx: gx * gridSize + seededRand(seed + 1) * gridSize,
-            wy: gy * gridSize + seededRand(seed + 2) * gridSize,
-            type: Math.floor(seededRand(seed + 3) * 4),
-            scale: 0.55 + seededRand(seed + 4) * 0.75,
-          });
-        }
-      }
-    }
-    return d;
-  }, [Math.floor(camera.x / 65), Math.floor(camera.y / 65)]);
+  const mapX = -camera.x + screenW / 2;
+  const mapY = -camera.y + screenH / 2;
 
   return (
     <View style={[styles.container, { width: screenW, height: screenH }]}>
@@ -659,51 +535,15 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
           </RadialGradient>
         </Defs>
 
-        {/* BACKGROUND GRASS TILES */}
-        {tiles.map(tile => {
-          const sx = tile.x * TILE_SIZE - camera.x + screenW / 2;
-          const sy = tile.y * TILE_SIZE - camera.y + screenH / 2;
-          const v = tile.shade;
-          const g = Math.floor(100 + v * 40);
-          const r2 = Math.floor(30 + v * 20);
-          const b2 = Math.floor(20 + v * 15);
-          return (
-            <Rect
-              key={`t${tile.x}_${tile.y}`}
-              x={sx} y={sy}
-              width={TILE_SIZE + 1}
-              height={TILE_SIZE + 1}
-              fill={`rgb(${r2},${g},${b2})`}
-            />
-          );
-        })}
-
-        {/* TILE DETAIL PATCHES */}
-        {tileDetails.map((td, i) => {
-          const sx = td.x * TILE_SIZE - camera.x + screenW / 2;
-          const sy = td.y * TILE_SIZE - camera.y + screenH / 2;
-          return (
-            <Ellipse
-              key={`td${i}`}
-              cx={sx + td.dx}
-              cy={sy + td.dy}
-              rx={td.w}
-              ry={td.h}
-              fill="rgba(0,40,0,0.22)"
-            />
-          );
-        })}
-
-        {/* DECORATIONS */}
-        {decorations.map((dec, i) => {
-          const sc = worldToScreen({ x: dec.wx, y: dec.wy }, camera, screenW, screenH);
-          const s = dec.scale;
-          if (dec.type === 0) return <GrassTree key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
-          if (dec.type === 1) return <Mushroom key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
-          if (dec.type === 2) return <Rock key={`d${i}`} x={sc.x} y={sc.y} s={s} />;
-          const flColors = ['#ff5599', '#ffaa22', '#aa44ff', '#44ddff'];
-          return <Flower key={`d${i}`} x={sc.x} y={sc.y} s={s} col={flColors[i % 4]} />;
-        })}
+        {/* ISOMETRIC MAP BACKGROUND */}
+        <SvgImage
+          x={mapX}
+          y={mapY}
+          width={WORLD_W}
+          height={WORLD_H}
+          href={MAP_BG}
+          preserveAspectRatio="none"
+        />
 
         {/* GROUND EFFECTS (scorch marks) */}
         {state.groundEffects.map(ge => {
@@ -834,6 +674,6 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
 const styles = StyleSheet.create({
   container: {
     overflow: 'hidden',
-    backgroundColor: '#1a4a1a',
+    backgroundColor: '#000000',
   },
 });
