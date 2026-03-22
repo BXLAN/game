@@ -96,47 +96,51 @@ function removeChromaKey(img) {
 }
 
 /**
- * After chroma-key removal, BFS-flood from all 4 frame edges removing dark pixels
- * (R < 60 && G < 60 && B < 60) that are reachable from the perimeter within
- * MAX_DEPTH steps. Depth limit prevents eating into the character's own interior
- * dark outlines even when they are adjacent to the removed border pixels.
+ * After chroma-key removal, BFS-flood to remove dark fringe pixels that border
+ * the transparent background (either the frame edge or pixels made transparent
+ * by the chroma-key step). Seeds from any opaque dark pixel that has at least
+ * one transparent neighbour, so the fringe between background and character is
+ * fully cleaned regardless of how many pixels the chroma-key made transparent.
+ *
+ * maxDepth caps flood depth to avoid eating the character's own interior outlines.
  */
-function removeDarkBorder(img, maxDepth = 3) {
+function removeDarkBorder(img, maxDepth = 5) {
   const data = img.bitmap.data;
   const w = img.width;
   const h = img.height;
 
+  // Slightly relaxed threshold — catches very-dark-but-not-pure-black artifacts
   function isDark(r, g, b) {
-    return r < 60 && g < 60 && b < 60;
+    return r < 80 && g < 80 && b < 80;
   }
 
-  // BFS from each edge pixel that is dark — track depth to cap at maxDepth
+  function isTransparent(x, y) {
+    return data[(y * w + x) * 4 + 3] === 0;
+  }
+
+  function hasTransparentNeighbour(x, y) {
+    return (
+      (x > 0     && isTransparent(x - 1, y)) ||
+      (x < w - 1 && isTransparent(x + 1, y)) ||
+      (y > 0     && isTransparent(x, y - 1)) ||
+      (y < h - 1 && isTransparent(x, y + 1))
+    );
+  }
+
+  // Seed: any opaque dark pixel that already touches a transparent neighbour
+  // (the chroma-key pass creates these; the original frame edges may also be here)
   const visited = new Uint8Array(w * h);
   const queue = [];
 
-  // Seed queue with dark edge pixels (depth = 0)
-  for (let x = 0; x < w; x++) {
-    for (const y of [0, h - 1]) {
-      const pi = (y * w + x) * 4;
-      if (data[pi + 3] !== 0 && isDark(data[pi], data[pi + 1], data[pi + 2])) {
-        const idx = y * w + x;
-        if (!visited[idx]) {
-          visited[idx] = 1;
-          queue.push({ x, y, depth: 0 });
-        }
-      }
-    }
-  }
   for (let y = 0; y < h; y++) {
-    for (const x of [0, w - 1]) {
+    for (let x = 0; x < w; x++) {
       const pi = (y * w + x) * 4;
-      if (data[pi + 3] !== 0 && isDark(data[pi], data[pi + 1], data[pi + 2])) {
-        const idx = y * w + x;
-        if (!visited[idx]) {
-          visited[idx] = 1;
-          queue.push({ x, y, depth: 0 });
-        }
-      }
+      if (data[pi + 3] === 0) continue; // already transparent
+      if (!isDark(data[pi], data[pi + 1], data[pi + 2])) continue;
+      if (!hasTransparentNeighbour(x, y)) continue;
+      const idx = y * w + x;
+      visited[idx] = 1;
+      queue.push({ x, y, depth: 0 });
     }
   }
 
