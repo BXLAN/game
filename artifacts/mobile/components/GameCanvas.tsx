@@ -1,5 +1,6 @@
 import React, { useMemo, useRef } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
+import { View, StyleSheet } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon, Image as SvgImage,
@@ -49,9 +50,9 @@ const WALK_FRAME_MS = 100;
 const WALK_STRIDE_START = 1;
 const WALK_STRIDE_COUNT = WALK_FRAMES.length - 1; // 5
 
-// All 6 frames are mounted at startup so iOS decodes every image immediately.
-// display:'none' hides non-active frames without compositing them (unlike
-// opacity:0 which still bleeds dark edge pixels into the compositing buffer).
+// expo-image handles iOS alpha premultiplication and source-swap correctly:
+// no black fringe, no flicker, no caching stale frames.
+// transition={null} disables the built-in fade so frame changes are instant.
 function PlayerRNSprite({
   screenW, screenH, frameIndex, flipX, invincible,
 }: {
@@ -65,25 +66,15 @@ function PlayerRNSprite({
         position: 'absolute',
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
         top: screenH / 2 - FRAME_DISPLAY_H * 0.57,
-        width: FRAME_DISPLAY_W,
-        height: FRAME_DISPLAY_H,
         opacity: invincible ? 0.45 : 1,
         transform: [{ scaleX: flipX }],
-        backgroundColor: 'transparent',
       }}
     >
-      {WALK_FRAMES.map((frame, i) => (
-        <Image
-          key={i}
-          source={frame}
-          style={{
-            position: 'absolute',
-            width: FRAME_DISPLAY_W,
-            height: FRAME_DISPLAY_H,
-            display: i === frameIndex ? 'flex' : 'none',
-          }}
-        />
-      ))}
+      <ExpoImage
+        source={WALK_FRAMES[frameIndex]}
+        transition={null}
+        style={{ width: FRAME_DISPLAY_W, height: FRAME_DISPLAY_H }}
+      />
     </View>
   );
 }
