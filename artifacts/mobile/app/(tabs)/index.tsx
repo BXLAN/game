@@ -6,6 +6,7 @@ import {
   Platform,
   AppState,
 } from 'react-native';
+import Svg, { Defs, RadialGradient, Stop, Rect } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -263,15 +264,19 @@ export default function GameScreen() {
         <GameCanvas state={gameState} screenW={screenW} screenH={screenH} />
       </View>
 
-      {/* Damage vignette — fades out as invincibility expires */}
+      {/* Damage vignette — radial gradient edge flash, fades with invincibility */}
       {vignetteOpacity > 0 && (
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            styles.damageVignette,
-            { opacity: vignetteOpacity, pointerEvents: 'none' },
-          ]}
-        />
+        <View style={[StyleSheet.absoluteFill, { opacity: vignetteOpacity, pointerEvents: 'none' }]}>
+          <Svg width={screenW} height={screenH} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <RadialGradient id="dmg_vignette" cx="50%" cy="50%" r="70%">
+                <Stop offset="35%" stopColor="#cc0000" stopOpacity="0" />
+                <Stop offset="100%" stopColor="#ff0000" stopOpacity="0.75" />
+              </RadialGradient>
+            </Defs>
+            <Rect x={0} y={0} width={screenW} height={screenH} fill="url(#dmg_vignette)" />
+          </Svg>
+        </View>
       )}
 
       {/* HUD — non-interactive */}
@@ -319,9 +324,5 @@ const styles = StyleSheet.create({
   joystickContainer: {
     position: 'absolute',
   },
-  damageVignette: {
-    borderWidth: 18,
-    borderColor: 'rgba(220, 30, 30, 0.55)',
-    zIndex: 50,
-  },
+
 });

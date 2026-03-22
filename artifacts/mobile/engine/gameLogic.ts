@@ -550,13 +550,22 @@ export function tickGame(
   let waveTimer = s.waveTimer;
 
   if (shouldUpgrade) {
-    newPhase = 'upgrade';
-    upgradeChoices = pickUpgradeChoices(s.weapons, s.player.passives);
+    const choices = pickUpgradeChoices(s.weapons, s.player.passives);
+    if (choices.length > 0) {
+      newPhase = 'upgrade';
+      upgradeChoices = choices;
+    }
+    // If no choices (extremely late game), stay in playing phase
   } else if (s.waveTimer <= 0) {
     wave = s.wave + 1;
     waveTimer = 45000 + wave * 5000;
-    newPhase = 'upgrade';
-    upgradeChoices = pickUpgradeChoices(s.weapons, s.player.passives);
+    const choices = pickUpgradeChoices(s.weapons, s.player.passives);
+    if (choices.length > 0) {
+      newPhase = 'upgrade';
+      upgradeChoices = choices;
+    } else {
+      newPhase = 'playing';
+    }
   }
 
   return {
@@ -617,7 +626,7 @@ function pickUpgradeChoices(
   }
   for (const pType of [...ALL_PASSIVE_TYPES].sort(() => Math.random() - 0.5)) {
     const count = passiveCounts.get(pType) || 0;
-    if (count < 3) {
+    if (count < 10) { // 10 stacks max — prevents running out of choices late-game
       allOptions.push(createPassive(pType, count + 1));
     }
   }
