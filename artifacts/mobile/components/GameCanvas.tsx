@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
-import { View, StyleSheet, Image } from 'react-native';
+import React, { useMemo, memo } from 'react';
+import { View, StyleSheet } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Svg, {
   Circle, Rect, G, Ellipse, Line, Defs, RadialGradient, Stop,
   LinearGradient, Text as SvgText, Path, Polygon,
@@ -32,59 +33,55 @@ function worldToScreen(worldPos: Vec2, cameraPos: Vec2, screenW: number, screenH
   };
 }
 
-// --- Player Sprite — React Native Image layer (rendered outside the SVG) ---
-// Sheet: 1260×691 px, 6 cols × 2 rows → natural frame = 210×345 px (aspect ≈ 0.609)
-// Display at 54 wide → height = 54 × (345/210) ≈ 89 px, preserving natural ratio.
+// --- Player Sprite — expo-image layer (rendered outside the SVG) ---
+// Sheet: 1260×691 px, 6 cols × 2 rows → natural frame = 210×345 px (ratio ≈ 0.609)
+// Frame is displayed at 56 wide × 92 tall to preserve the natural aspect ratio.
 const SHEET_NATURAL_W = 1260;
 const SHEET_NATURAL_H = 691;
-const NATURAL_FRAME_W = SHEET_NATURAL_W / SHEET_COLS;   // 210
-const NATURAL_FRAME_H = SHEET_NATURAL_H / SHEET_ROWS;   // 345.5
-const FRAME_DISPLAY_W = 54;
-const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (NATURAL_FRAME_H / NATURAL_FRAME_W)); // ~89
-const SHEET_RENDER_W = FRAME_DISPLAY_W * SHEET_COLS;    // 324
-const SHEET_RENDER_H = FRAME_DISPLAY_H * SHEET_ROWS;    // ~178
+const NATURAL_FRAME_W = SHEET_NATURAL_W / SHEET_COLS;      // 210
+const NATURAL_FRAME_H = SHEET_NATURAL_H / SHEET_ROWS;      // 345.5
+const FRAME_DISPLAY_W = 56;
+const FRAME_DISPLAY_H = Math.round(FRAME_DISPLAY_W * (NATURAL_FRAME_H / NATURAL_FRAME_W)); // ~92
+const SHEET_RENDER_W = FRAME_DISPLAY_W * SHEET_COLS;       // 336
+const SHEET_RENDER_H = FRAME_DISPLAY_H * SHEET_ROWS;       // ~184
 
-function PlayerRNSprite({
-  screenW, screenH, moving, gameTime, facing, invincible,
+// memo: only re-renders when frameIndex, flipX, or invincible change (~8 fps)
+const PlayerRNSprite = memo(function PlayerRNSprite({
+  screenW, screenH, frameIndex, flipX, invincible,
 }: {
   screenW: number; screenH: number;
-  moving: boolean; gameTime: number; facing: number; invincible: boolean;
+  frameIndex: number; flipX: number; invincible: boolean;
 }) {
-  // Cycle through 6 walk frames at ~8 fps; hold frame 0 when idle
-  const col = moving ? Math.floor((gameTime / 125) % SHEET_COLS) : 0;
-  // Flip horizontally when moving left (cos of facing angle < 0)
-  const flipX = Math.cos(facing) < 0 ? -1 : 1;
-
   return (
     <View
+      pointerEvents="none"
       style={{
         position: 'absolute',
-        // Center horizontally; shift up slightly so feet land at sprite center
         left: screenW / 2 - FRAME_DISPLAY_W / 2,
-        top: screenH / 2 - FRAME_DISPLAY_H * 0.6,
+        top: screenH / 2 - FRAME_DISPLAY_H * 0.65,
         width: FRAME_DISPLAY_W,
         height: FRAME_DISPLAY_H,
         overflow: 'hidden',
         opacity: invincible ? 0.45 : 1,
         transform: [{ scaleX: flipX }],
-        pointerEvents: 'none',
       }}
     >
-      {/* Full sprite sheet offset so the chosen column is visible */}
-      <Image
+      {/*
+        translateX shifts the full-width sheet so the desired column aligns
+        with the clipping window. No position:absolute needed on the image.
+      */}
+      <ExpoImage
         source={PLAYER_SHEET}
+        contentFit="fill"
         style={{
-          position: 'absolute',
-          left: -col * FRAME_DISPLAY_W,
-          top: 0,
           width: SHEET_RENDER_W,
           height: SHEET_RENDER_H,
+          transform: [{ translateX: -frameIndex * FRAME_DISPLAY_W }],
         }}
-        resizeMode="stretch"
       />
     </View>
   );
-}
+});
 
 // --- Enemy Sprites (distinct top-down pixel art monsters) ---
 
@@ -439,6 +436,9 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
   const age = state.gameTime;
   const playerVel = state.player.vel;
   const isMoving = Math.abs(playerVel.x) > 0.5 || Math.abs(playerVel.y) > 0.5;
+  // Precompute stable scalar props for the sprite — only changes at ~8fps or on direction change
+  const spriteFrameIndex = isMoving ? Math.floor((age / 125) % SHEET_COLS) : 0;
+  const spriteFlipX = Math.cos(state.player.facing) < 0 ? -1 : 1;
 
   // Background grass tiles
   const tiles = useMemo(() => {
@@ -692,14 +692,13 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         })}
       </Svg>
 
-      {/* Player character — React Native Image layer on top of SVG */}
+      {/* Player character — expo-image layer, memo'd to ~8fps re-renders */}
       <PlayerRNSprite
         screenW={screenW}
         screenH={screenH}
+        frameIndex={spriteFrameIndex}
+        flipX={spriteFlipX}
         invincible={state.player.invincibleTimer > 0}
-        moving={isMoving}
-        gameTime={age}
-        facing={state.player.facing}
       />
     </View>
   );
