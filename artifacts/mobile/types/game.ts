@@ -186,6 +186,7 @@ export interface GameState {
   upgradeChoices: UpgradeOption[];
   paused: boolean;
   waveType: WaveType;
+  bossGoldEarned: number;
 }
 
 export interface UpgradeChoice {

@@ -212,6 +212,7 @@ export function initGame(buffs?: StatBuffs): GameState {
     upgradeChoices: [],
     paused: false,
     waveType: 'standard',
+    bossGoldEarned: 0,
   };
 }
 
@@ -530,6 +531,7 @@ export function tickGame(
   let newXpGems: XpGem[] = [...s.xpGems];
   let kills = s.kills;
   let score = s.score;
+  let bossGoldEarned = s.bossGoldEarned;
   const survivingProjectiles: Projectile[] = [];
 
   for (const proj of newProjectiles) {
@@ -593,7 +595,7 @@ export function tickGame(
 
         if (newHp <= 0) {
           // --- Skeleton Reanimate ---
-          if (enemy.type === 'skeleton' && !enemy.reanimated && Math.random() < 0.25) {
+          if (enemy.type === "skeleton" && !enemy.reanimated && Math.random() < 0.25) {
             const reanimateHp = enemy.maxHp * 0.30;
             newEnemiesAfterHit.push({
               ...enemy,
@@ -602,24 +604,24 @@ export function tickGame(
               reanimated: true,
               reanimateFlashTimer: 500,
             });
-          } else if (enemy.type === 'exploder' && !enemy.explosionTriggered) {
+          } else if (enemy.type === "exploder" && !enemy.explosionTriggered) {
             // --- Exploder death explosion ---
             kills++;
             score += 10 * s.wave;
             const gemCount = 2 + Math.floor(Math.random() * 2);
             const gemValue = 8 + s.wave * 2;
             newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
-            newParticles = spawnParticles(enemy.pos, '#ff8800', 14, newParticles);
+            newParticles = spawnParticles(enemy.pos, "#ff8800", 14, newParticles);
             newGroundEffects.push({
               id: uid(),
               pos: { ...enemy.pos },
-              type: 'explosion',
+              type: "explosion",
               life: 600,
               maxLife: 600,
               size: 60,
-              color: '#ff6600',
+              color: "#ff6600",
             });
-            // Mark as triggered so we don't double-process; we'll check player collision below
+            // Mark as triggered so we don"t double-process; we"ll check player collision below
             newEnemiesAfterHit.push({ ...enemy, hp: 0, explosionTriggered: true });
           } else {
             kills++;
@@ -627,12 +629,29 @@ export function tickGame(
             const gemCount = enemy.isBoss ? 12 : (2 + Math.floor(Math.random() * 2));
             const gemValue = enemy.isBoss ? 15 : (8 + s.wave * 2);
             newXpGems = dropXpGems(enemy.pos, gemCount, gemValue, newXpGems);
-            const deathColor = enemy.type === 'skeleton' || enemy.type === 'exploder' ? '#ddddcc'
-              : enemy.type === 'demon' ? '#cc2222'
-              : enemy.type === 'boss' ? '#ff4444'
-              : enemy.type === 'shaman' ? '#aa44ff'
-              : '#cc7744';
+            const deathColor = enemy.type === "skeleton" || enemy.type === "exploder" ? "#ddddcc"
+              : enemy.type === "demon" ? "#cc2222"
+              : enemy.type === "boss" ? "#ff4444"
+              : enemy.type === "shaman" ? "#aa44ff"
+              : "#cc7744";
             newParticles = spawnParticles(enemy.pos, deathColor, enemy.isBoss ? 16 : 7, newParticles);
+
+            // Boss gold drop: base 50 + 25 per wave, so later bosses reward more
+            if (enemy.isBoss) {
+              const goldDrop = 50 + s.wave * 25;
+              bossGoldEarned += goldDrop;
+              // Show floating "+X Gold" popup using the gold damage number slot
+              newDamageNums.push({
+                id: uid(),
+                pos: { x: enemy.pos.x, y: enemy.pos.y - 40 },
+                value: goldDrop,
+                isCrit: false,
+                age: 0,
+                maxAge: 1800,
+                color: "#ffdd00",
+              });
+            }
+          }
           }
         } else {
           newEnemiesAfterHit.push({ ...enemy, hp: newHp, flashTimer: 120 });
@@ -869,6 +888,7 @@ export function tickGame(
     damageShake,
     phase: newPhase,
     upgradeChoices,
+    bossGoldEarned,
   };
 }
 

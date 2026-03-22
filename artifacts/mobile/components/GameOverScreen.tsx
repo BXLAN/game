@@ -9,11 +9,12 @@ interface Props {
   bestScore: number;
   goldEarned: number;
   totalGold: number;
+  bossGoldBonus?: number;
   onRestart: () => void;
   onHome: () => void;
 }
 
-export default function GameOverScreen({ state, bestScore, goldEarned, totalGold, onRestart, onHome }: Props) {
+export default function GameOverScreen({ state, bestScore, goldEarned, totalGold, bossGoldBonus = 0, onRestart, onHome }: Props) {
   const insets = useSafeAreaInsets();
   const topInset = Platform.OS === 'web' ? 67 : insets.top;
   const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
@@ -92,6 +93,12 @@ export default function GameOverScreen({ state, bestScore, goldEarned, totalGold
                 <Text style={styles.goldEarnedText}>+{goldEarned}</Text>
               </View>
             </View>
+            {bossGoldBonus > 0 && (
+              <View style={styles.goldRow}>
+                <Text style={styles.goldLabel}>  ↳ BOSS BOUNTY</Text>
+                <Text style={styles.bossGoldText}>+{bossGoldBonus} 🪙</Text>
+              </View>
+            )}
             <View style={styles.goldRow}>
               <Text style={styles.goldLabel}>TOTAL GOLD</Text>
               <Text style={styles.goldTotal}>{totalGold.toLocaleString()} 🪙</Text>
@@ -270,6 +277,12 @@ const styles = StyleSheet.create({
     color: colors.gold,
     fontSize: 14,
     fontFamily: 'Inter_600SemiBold',
+  },
+  bossGoldText: {
+    color: colors.gold,
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    opacity: 0.85,
   },
   weaponsSection: {
     width: '100%',

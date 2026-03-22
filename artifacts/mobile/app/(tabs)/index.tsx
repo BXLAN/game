@@ -269,10 +269,10 @@ export default function GameScreen() {
   useEffect(() => {
     if (gameState.phase === 'gameover' && !runResultRecordedRef.current) {
       runResultRecordedRef.current = true;
-      const earned = recordRunResult(gameState.score, gameState.kills);
+      const earned = recordRunResult(gameState.score, gameState.kills, gameState.bossGoldEarned);
       setLastGoldEarned(earned);
     }
-  }, [gameState.phase, gameState.score, gameState.kills, recordRunResult]);
+  }, [gameState.phase, gameState.score, gameState.kills, gameState.bossGoldEarned, recordRunResult]);
 
   const bottomInset = Platform.OS === 'web' ? 44 : (insets.bottom || 0) + 16;
 
@@ -309,6 +309,7 @@ export default function GameScreen() {
         bestScore={profile.bestScore}
         goldEarned={lastGoldEarned}
         totalGold={profile.gold}
+        bossGoldBonus={gameState.bossGoldEarned}
         onRestart={startGame}
         onHome={() => setGameState(prev => ({ ...prev, phase: 'home' }))}
       />

@@ -131,8 +131,9 @@ export function usePlayerProfile() {
     });
   }, [applyAndPersist]);
 
-  const recordRunResult = useCallback((score: number, kills: number) => {
-    const goldEarned = Math.floor(score / 100) + kills * 2;
+  const recordRunResult = useCallback((score: number, kills: number, bossGoldBonus: number = 0) => {
+    const scoreKillGold = Math.floor(score / 100) + kills * 2;
+    const goldEarned = scoreKillGold + bossGoldBonus;
     const current = profileRef.current;
     applyAndPersist({
       ...current,

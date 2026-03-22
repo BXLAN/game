@@ -851,10 +851,13 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
         {state.damageNumbers.map(dn => {
           const sc = worldToScreen(dn.pos, camera, screenW, screenH);
           const progress = dn.age / dn.maxAge;
-          const sy = sc.y - progress * 55;
+          const isGoldDrop = dn.color === '#ffdd00';
+          const sy = sc.y - progress * (isGoldDrop ? 70 : 55);
           const alpha = 1 - Math.max(0, (progress - 0.5) * 2);
-          const fontSize = dn.isCrit ? 22 : 16;
-          const scale = dn.isCrit ? (1 + progress * 0.3) : 1;
+          const fontSize = dn.isCrit ? 22 : isGoldDrop ? 20 : 16;
+          const scale = dn.isCrit ? (1 + progress * 0.3) : isGoldDrop ? (1 + progress * 0.15) : 1;
+          const label = isGoldDrop ? `+${dn.value} \uD83E\uDE99` : dn.isCrit ? `${dn.value}!` : `${dn.value}`;
+          const fillColor = dn.isCrit ? '#ff6600' : dn.color || '#ffffff';
 
           return (
             <G key={dn.id} opacity={alpha}>
@@ -866,16 +869,16 @@ export default function GameCanvas({ state, screenW, screenH }: Props) {
                 fill="#000000"
                 opacity={0.7}
               >
-                {dn.isCrit ? `${dn.value}!` : `${dn.value}`}
+                {label}
               </SvgText>
               <SvgText
                 x={sc.x} y={sy}
                 fontSize={fontSize * scale}
                 fontWeight="bold"
                 textAnchor="middle"
-                fill={dn.isCrit ? '#ff6600' : '#ffffff'}
+                fill={fillColor}
               >
-                {dn.isCrit ? `${dn.value}!` : `${dn.value}`}
+                {label}
               </SvgText>
             </G>
           );
