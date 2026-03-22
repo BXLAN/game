@@ -83,6 +83,31 @@ export default function GameScreen() {
     prevPhaseRef.current = gameState.phase;
   }, [gameState.phase, gameState.wave]);
 
+  // Haptics: phase transition effects — useEffect guarantees exactly one call per change
+  const hapticPhaseRef = useRef<GameState['phase']>('title');
+  useEffect(() => {
+    const prev = hapticPhaseRef.current;
+    hapticPhaseRef.current = gameState.phase;
+    if (Platform.OS === 'web') return;
+    if (gameState.phase === 'upgrade' && prev !== 'upgrade') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    if (gameState.phase === 'gameover' && prev !== 'gameover') {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    }
+  }, [gameState.phase]);
+
+  // Haptics: damage — fires when invincibility activates (0 → positive)
+  const prevInvincibleRef = useRef(0);
+  useEffect(() => {
+    if (gameState.player.invincibleTimer > 0 && prevInvincibleRef.current <= 0) {
+      if (Platform.OS !== 'web') {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      }
+    }
+    prevInvincibleRef.current = gameState.player.invincibleTimer;
+  }, [gameState.player.invincibleTimer]);
+
   const stopAll = useCallback(() => {
     isRunningRef.current = false;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -133,22 +158,6 @@ export default function GameScreen() {
         if (next.score > bestScore) {
           setBestScore(next.score);
           AsyncStorage.setItem('ks_best_score', String(next.score));
-        }
-        if (Platform.OS !== 'web') {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-        }
-      }
-
-      if (next.phase === 'upgrade') {
-        if (Platform.OS !== 'web') {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        }
-      }
-
-      // Damage haptic
-      if (next.player.invincibleTimer > 0 && prev.player.invincibleTimer <= 0) {
-        if (Platform.OS !== 'web') {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         }
       }
 
